@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPath, groupAgents, loadAgents, senderAgent, senderName, subscribeSenders, watchAgentTitles } from "../client/agents.ts";
+import { groupAgents, loadAgents, senderAgent, senderName, subscribeSenders, watchAgentTitles } from "../shared/agents.ts";
+import { agentPath, agentReference, quoteReference } from "../shared/references.ts";
 
 const bubbleLabel = (api, sender) => senderName(senderAgent(api, sender.id), sender);
 
@@ -31,6 +32,20 @@ test("group by IDs, search across levels and distinguish same-name agents", asyn
   assert.deepEqual(matches.flatMap(g => g.agents.map(a => a.id)), ["third"]);
   assert.equal(bubbleLabel(api, { id: "second" }), "审查 #second");
   assert.equal(bubbleLabel(api, { id: "third" }), "审查 #third");
+  const item = agentReference(groups[0].agents[0], "host-1", "@审查");
+  assert.equal(item.title, "XDB › 接口 › 审查 #second");
+  assert.deepEqual(JSON.parse(item.text.split("\n").at(-1)), {
+    agentId: "second", serverId: "host-1", name: "审查", mention: "@审查",
+    workspaceId: "main", workspace: "接口", projectId: "p1", project: "XDB",
+  });
+});
+
+test("a quote has a short card title and carries the entire multiline selection", () => {
+  const text = "quoted code\r\n  example()".repeat(6);
+  const quote = quoteReference(text, "host", "main", "引用");
+  assert.equal(quote.resourceType, "quote");
+  assert.ok(quote.title.endsWith("…"));
+  assert.equal(quote.text, "> " + text.replaceAll("\r\n", "\n> "));
 });
 
 test("the bubble and picker preserve the actual Agent title", async () => {
@@ -83,7 +98,32 @@ test("bubbles share the picker directory and follow generated titles and renames
   stopOther();
   agent.title = "不再监听";
   notify({ kind: "upsert", agent });
-  assert.equal(requests, 3);
+  assert.equal(requests, 1);
+  assert.equal(labels.length, 3);
+});
+
+test("events during a page load take precedence over its stale names and removals", async () => {
+  let notify, finish;
+  const old = { id: "worker", title: "旧标题", cwd: "/demo" };
+  const api = {
+    agents: {
+      subscribe: fn => { notify = fn; },
+      list: () => new Promise(resolve => { finish = resolve; }),
+    },
+    workspaces: { list: async () => ({ entries: [], pageInfo: {} }) },
+  };
+  watchAgentTitles(api);
+  const directory = loadAgents(api);
+  notify({ kind: "upsert", agent: { ...old, title: "新标题" } });
+  notify({ kind: "remove", agentId: "gone" });
+  finish({ entries: [{ agent: old }, { agent: { ...old, id: "gone" } }], pageInfo: {} });
+  await directory.pending;
+  assert.equal(senderAgent(api, old.id).title, "新标题");
+  assert.equal(senderAgent(api, "gone"), undefined);
+  assert.equal(groupAgents(directory.agents, "self", "旧标题").length, 0);
+  assert.equal(groupAgents(directory.agents, "self", "新标题")[0].agents[0].id, old.id);
+  notify({ kind: "upsert", agent: { ...old, archivedAt: "2026-01-01" } });
+  assert.equal(directory.agents.length, 0);
 });
 
 test("a provider switch updates the bubble icon without a rename", async () => {

@@ -5,6 +5,9 @@ import { defineSettings } from "@getpaseo/plugin";
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { nameFirstTurn } from "./server/titles";
+import { groupAgents, loadAgents } from "./shared/agents";
+import { agentReference } from "./shared/references";
+import { referenceSearch } from "./shared/reference-search";
 
 // Paseo 0.22.1 exposes Agent renaming through its CLI, not the plugin handle.
 async function rename(id: string, title: string, serverId: string) {
@@ -16,6 +19,12 @@ async function rename(id: string, title: string, serverId: string) {
 }
 
 export default function activate(server: PluginServerContext) {
+  server.handle(referenceSearch, async ({ query }, { paseo }) => {
+    const directory = loadAgents(paseo);
+    await directory.pending;
+    const matches = groupAgents(directory.agents, "", query).flatMap(group => group.agents);
+    return { items: matches.map(agent => agentReference(agent, paseo.agents.ref(agent.id).address.serverId)) };
+  });
   const settings = server.registerSettings(defineSettings({
     id: "agent-titles", scope: "host", version: 1,
     schema: z.object({ enabled: z.boolean().default(true) }),

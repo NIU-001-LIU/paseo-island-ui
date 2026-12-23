@@ -209,6 +209,8 @@ function usageHover(group: HTMLElement, zh: boolean) {
 export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boolean) {
   const cache = usageCache(trigger);
   if (!cache) return;
+  const slot = trigger.parentElement;
+  const row = slot?.parentElement;
   const group = document.createElement("div");
   group.className = "island-usage";
   group.setAttribute("role", "group");
@@ -250,6 +252,8 @@ export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boole
     }
     if (!buttons.size) group.remove();
     else if (!group.isConnected) settings.before(group);
+    slot?.toggleAttribute("data-island-usage-slot", group.isConnected);
+    row?.toggleAttribute("data-island-usage-only", group.isConnected && row.childElementCount === 1);
   };
   const unsubscribe = cache.subscribe(({ query, type }) => {
     if (frame || query.queryKey[0] !== "usage" || query.queryKey[2] !== "reports") return;
@@ -268,6 +272,8 @@ export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boole
       unsubscribe();
       cancelAnimationFrame(frame);
       group.remove();
+      slot?.removeAttribute("data-island-usage-slot");
+      row?.removeAttribute("data-island-usage-only");
     },
   };
 }

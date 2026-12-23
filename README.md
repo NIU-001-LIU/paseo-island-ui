@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Features](#features) · [Quick start](#quick-start) · [Agent messages](#agent-messages) · [Data and permissions](#data-and-permissions)
 
-Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It separates the workspace list, chat and tools into distinct panels. You can check subscription limits and send a task to another Agent without leaving the conversation.
+Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It separates the workspace list, chat and tools into distinct panels. You can check subscription limits and reference another Agent without leaving the conversation.
 
 ![Dark theme concept showing a workspace list, a chat with the Agent picker open, two usage rings and a file panel](assets/paseo-island-ui.png)
 
@@ -17,10 +17,10 @@ Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It
 | [Navigation](#using-the-workspace) | Return to your workspace with Home, open Search from the left rail or create a workspace above the list. |
 | [Usage rings](#using-the-workspace) | Track the first pinned quota for each account. Hover for all quotas and reset times, or click to open Usage. |
 | [File and Agent picker](#agent-messages) | Type `@` to find files and Agents in one list. Combine project, workspace and Agent names to narrow the results. |
-| [Direct messages](#agent-messages) | Send plain text to one Agent on the same host. Check the destination before sending. Busy Agents queue the message. |
+| [Agent references](#agent-messages) | Give the current Agent a precise reference to a teammate for status checks or delegation. |
 | [Sender bubbles](#agent-messages) | See the provider icon, Agent, workspace and project. Click the header to expand the message to the full chat width. |
 | [Automatic titles](#automatic-titles) | Name new Agents after their first turn using the host's metadata model. Enabled by default and may use additional quota. |
-| [Quote selected text](#agent-messages) | Select text in chat and click **Add to chat** to append a quote to your draft. |
+| [Quote selected text](#agent-messages) | Select text and click **Add to chat** to attach a removable quote. |
 
 ## Quick start
 
@@ -68,18 +68,18 @@ Each ring shows the remaining percentage for the first pinned quota in that acco
 Suppose you are working in **Atlas** and want a second Agent to review a change.
 
 1. In an existing Agent's composer, type `@atlas review`. Files appear first, followed by Agents grouped by the current workspace, the rest of the current project and other projects.
-2. Choose **Code review** and check the destination below the composer, for example **Atlas › Search filters › Code review**. Matching names include a short ID.
-3. Add `Check the date filter for timezone bugs.` and send. Island removes the mention and sends just the text to that Agent. If the recipient is busy, Paseo queues the message.
+2. Choose **Code review** from the list. Check **Atlas › Search filters › Code review** on the attachment. Duplicate names include a short ID.
+3. Add `Please ask this Agent to check the date filter for timezone bugs.` and send. For a status check, you could ask `@Code review Is the last review complete?` instead.
 
-**One recipient, same host, text only.** Search can combine a project, workspace, Agent name, provider, model or ID. Selecting a result establishes the destination. Typing a name by hand does not.
+**Your message stays in the current chat.** Selecting an Agent on the same host attaches its name, full Agent ID, server ID, workspace and project. Your current Agent uses the request and its available tools to decide whether to check status or contact that Agent. Typing a name alone adds no identity.
 
-When you send with `@`, Paseo identifies the current Agent as the sender. The header shows the provider icon, Agent name, workspace, project, send icon and chevron. Click it to expand the Markdown message to the full chat width. Click again to collapse.
+Incoming Agent messages show the provider icon, Agent name, workspace, project, send icon and chevron. Click the header to expand the Markdown message to the full chat width. Click again to collapse.
 
 When another Agent finishes a task and the notification includes a reply, a green check marks the bubble. Expand it to read the reply. If Paseo shortened the text, a note points you to the sender’s chat for the full response. Errors, permission requests and notifications without a reply keep Paseo’s native controls.
 
 Bubbles use the sender’s current name in Paseo or the name recorded in the message. When names, workspaces and projects match, a short ID distinguishes the senders. If neither name is available, the bubble displays `Agent #` followed by a short ID.
 
-Select text in chat, including an expanded Agent message, and click **Add to chat**. Island appends a Markdown quote to the draft in that pane and leaves it ready for you to send. Press Esc to dismiss the button.
+Select text in chat and click **Add to chat** to create a quote attachment in the same pane. Your draft stays intact. Click × to remove the card. The current Agent receives the full selection when you send.
 
 | Key | Action |
 | --- | --- |
@@ -102,7 +102,7 @@ The plugin requests a 6–15 character title, using Simplified Chinese by defaul
 ### Other data
 
 - **Usage** reads Paseo's cached reports. Island makes no separate quota requests to providers.
-- **Direct messages** go through Paseo to the selected Agent. The recipient's model may process the text.
+- **Agent references and quotes** go to the current conversation’s model as attachments. Island does not forward the prompt to the referenced Agent.
 - **Colors** stay in local app storage.
 
 ## Troubleshooting
@@ -111,7 +111,7 @@ The plugin requests a 6–15 character title, using Simplified Chinese by defaul
 | --- | --- |
 | The layout looks unchanged | Check that the plugin is running and approved, then select an Island theme. Changing themes affects the layout. The title setting is separate. |
 | An account or quota is missing | Check which accounts are enabled in Paseo Usage. Pin the quota you want the ring to show. |
-| Delivery was not confirmed | Island keeps the draft. Check the destination conversation before retrying to avoid sending the same message twice. |
+| The current Agent cannot contact a teammate | Check that you selected the Agent in the picker, the reference card is present and the current Agent has access to Paseo tools. |
 | A new title did not appear | Check the host's title switch, metadata model and CLI availability. Inspect `paseo plugin logs island-paseo`. |
 
 The layout and usage rings rely on Desktop UI details that can change between releases. When reporting a problem, include the Paseo version, operating system, theme and steps to reproduce it. Remove private conversation and account details from screenshots.
@@ -134,5 +134,5 @@ The [client](client/) handles layout, navigation, Usage and messaging. The [host
 Run the [tests](tests/) with a recent Node.js version that supports TypeScript type stripping. The tests use sample data and do not call a model.
 
 ```sh
-node --test tests/agents.test.mjs tests/titles.test.mjs
+node --test tests/*.test.mjs
 ```

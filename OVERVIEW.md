@@ -1,6 +1,6 @@
 Paseo Island UI gives the workspace list, chat and tools their own panels in Paseo Desktop. The left rail puts Home and Search above your subscription rings. Hover over a ring to check all quotas for that account, or click it to open Usage.
 
-Type `@` in a chat to search files and Agents. Pick an Agent to send text to that conversation on the same host. Check the project, workspace and Agent before sending. The recipient’s model may process your message. Incoming Agent messages expand in place. Select text and choose **Add to chat** to quote it in your draft.
+Type `@` to search files and Agents. Selecting an Agent attaches its identity to your message in the current chat. The current Agent can use Paseo tools to check progress or contact the other Agent at your request. Incoming Agent messages expand in place. Select text and choose **Add to chat** to attach a removable quote.
 
 Choose **Island Frosted Glass** in **Settings → Appearance → Theme**. Follow the system theme or choose light or dark mode. **Island Colors** in plugin settings lets you adjust each panel separately. Colors stay on this device.
 

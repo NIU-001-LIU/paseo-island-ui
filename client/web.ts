@@ -7,7 +7,8 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { styles } from "./styles";
 import { bindUsage, type UsagePreferences } from "./usage";
 import { bindNavigation } from "./navigation";
-import { agentPath, groupAgents, loadAgents, type Agent, type AgentClient } from "./agents";
+import { groupAgents, loadAgents, subscribeSenders, type Agent, type AgentClient } from "../shared/agents";
+import { agentPath, agentReference, quoteReference, sourceId } from "../shared/references";
 
 type Mode = "light" | "dark";
 type Colors = Record<"frame" | "sidebar" | "chat" | "right", string>;
@@ -61,6 +62,7 @@ const layoutShell = '[data-testid="wide-shell"]';
 const layoutWorkspace = '[data-testid="workspace-pane-main"]';
 const layoutExplorer = '[data-testid="workspace-explorer-sidebar"]';
 const layoutAnchors = [
+  "desktop-window-controls", "sidebar-search", "sidebar-global-new-workspace", "settings-detail-scroll-body",
   "left-sidebar-resize-handle", "workspace-explorer-sidebar", "workspace-pane-main", "composer-dock-header",
   "sidebar-usage", "sidebar-settings", "settings-sidebar", "menu-button",
   "schedules-list", "schedules-empty", "schedules-retry",
@@ -100,6 +102,15 @@ function watchIslandLayout(zh: boolean) {
       const parent = anchor.parentElement;
       const grandparent = parent?.parentElement;
       switch (anchor.getAttribute("data-testid")) {
+        case "desktop-window-controls":
+          mark(grandparent, "caption");
+          break;
+        case "sidebar-search":
+          mark(parent, "search-slot");
+          break;
+        case "settings-detail-scroll-body":
+          mark(parent, "settings-scroll");
+          break;
         case "left-sidebar-resize-handle":
           mark(grandparent, "sidebar");
           break;
@@ -113,6 +124,7 @@ function watchIslandLayout(zh: boolean) {
           if (!settingsPanel || anchor.getClientRects().length) settingsPanel = anchor;
           break;
         case "menu-button":
+          mark(parent, "menu-row");
           collapsed ||= anchor.getAttribute("aria-expanded") === "false" && Boolean(anchor.getClientRects().length);
           break;
         case "workspace-explorer-sidebar":
@@ -153,6 +165,7 @@ function watchIslandLayout(zh: boolean) {
           markChatLayer(grandparent?.parentElement);
           break;
         default: {
+          if (!anchor.matches(editorSelector)) break;
           const input = anchor.closest(`${layoutShell} ${rootSelector}`);
           const inner = input?.firstElementChild?.firstElementChild;
           mark([...(inner?.children ?? [])].find((child) => child.matches("div") && child.contains(anchor)), "composer-field");
@@ -168,6 +181,9 @@ function watchIslandLayout(zh: boolean) {
     const settingsPage = Boolean(settingsList?.getClientRects().length);
     if (!settingsPage) mark(rail, schedulesPage ? "in-schedules" : "in-workspace");
     const sidebar = rail?.closest<HTMLElement>('[data-testid="sidebar-footer"]')?.parentElement;
+    if (sidebar?.firstElementChild?.querySelector('[data-testid="sidebar-global-new-workspace"]')) {
+      mark(sidebar.firstElementChild, "new-workspace-row");
+    }
     const slot = sidebar?.closest('[data-testid="leading-region-slot"]');
     if (navigation?.rail !== rail) {
       navigation?.stop();
@@ -296,19 +312,29 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
   }
   function onStorage(event: StorageEvent) {
     if (event.key === paletteKey) reload();
+    if (event.key === "@paseo:app-settings") paint();
   }
   register();
   media.addEventListener("change", register);
   window.addEventListener(paletteKey, reload);
   window.addEventListener("storage", onStorage);
-  const timer = setInterval(() => {
+  function refreshPreferences() {
     if (document.hidden) return;
     if (lastLanguage !== client.i18n.locale) register();
     else paint();
-  }, 500);
+  }
+  // Same-window changes to Paseo's preferences don't fire a storage event.
+  const afterSetting = () => {
+    if (location.pathname.startsWith("/settings")) requestAnimationFrame(refreshPreferences);
+  };
+  document.addEventListener("click", afterSetting);
+  document.addEventListener("visibilitychange", refreshPreferences);
+  const timer = setInterval(refreshPreferences, 2000);
 
   return () => {
     clearInterval(timer);
+    document.removeEventListener("click", afterSetting);
+    document.removeEventListener("visibilitychange", refreshPreferences);
     layout?.stop();
     for (const item of registered.values()) item.remove();
     media.removeEventListener("change", register);
@@ -322,15 +348,16 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
   };
 }
 
-// ========== 2. Agent picker and direct messages ==========
+// ========== 2. Agent picker and references for the current chat ==========
 type ComposerContext = {
-  composer: Pick<PluginComposer, "setPrompt" | "focus">;
+  composer: Pick<PluginComposer, "setPrompt" | "focus" | "attachments" | "addAttachment" | "removeAttachment">;
   paseo: AgentClient;
+  serverId: string;
   setProviders: (providers: string[]) => void;
   theme: PluginTheme;
   t: (zh: string, en: string) => string;
 };
-type AgentRoute = { agent: Agent; paseo: AgentClient; from: string; token: string; start: number; draft: string };
+type Mention = { itemId: string; from: string; token: string; start: number; draft: string };
 type NativeMount = { popover: HTMLElement; host: HTMLElement; scroller: HTMLElement | null; inverted: boolean };
 const bindings = new WeakSet<HTMLElement>();
 const nativePopoverSelector = '[data-testid="composer-autocomplete-popover"]';
@@ -412,13 +439,12 @@ function bindChatSelection(root: HTMLElement, context: () => ComposerContext, ow
     const selected = selectedText();
     const input = root.querySelector<HTMLTextAreaElement>(editorSelector);
     hide();
-    if (!selected || !input || input.disabled || input.readOnly || owner() !== agentId) return;
-    const quote = selected.text.replace(/\r\n?/gu, "\n").replace(/^/gmu, "> ");
-    const draft = input.value ? `${input.value}\n\n${quote}\n\n` : `${quote}\n\n`;
+    if (!selected || !input || input.disabled || input.readOnly || !agentId || owner() !== agentId) return;
+    const { composer, serverId, t } = context();
+    const item = quoteReference(selected.text, serverId, agentId, t("引用", "Quote"));
+    composer.addAttachment({ sourceId, item });
     selected.selection.removeAllRanges();
-    const { composer } = context();
-    composer.setPrompt(draft);
-    void composer.focus({ selection: { start: draft.length, end: draft.length } });
+    void composer.focus();
   };
   document.addEventListener("mouseup", event => {
     if (event.button === 0 && event.target !== button) show();
@@ -435,7 +461,7 @@ function bindChatSelection(root: HTMLElement, context: () => ComposerContext, ow
   signal.addEventListener("abort", hide);
 }
 
-export function bindComposer(marker: unknown, context: () => ComposerContext): (() => void) | undefined {
+export function bindComposer(marker: unknown, context: () => ComposerContext) {
   if (!(marker instanceof HTMLElement)) return;
   const container = marker.closest<HTMLElement>(rootSelector);
   if (!container || bindings.has(container)) return;
@@ -461,9 +487,6 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   };
   const iconObserver = new MutationObserver(syncIcons);
   iconObserver.observe(marker, { childList: true, subtree: true, attributes: true });
-  const status = document.createElement("div");
-  status.className = "island-agent-status";
-  status.setAttribute("role", "status");
   const edit = () => root.querySelector<HTMLTextAreaElement>(editorSelector);
   const owner = () => root.closest('[data-testid^="workspace-pane-"]')
     ?.querySelector('[data-testid^="workspace-tab-agent_"][aria-selected="true"]')
@@ -498,16 +521,16 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     }
     return cachedMount;
   };
-  let selected: AgentRoute | null = null;
+  let selected: Mention | null = null;
   let lastAgents: Agent[] | undefined;
   let agentButtons: HTMLButtonElement[] = [];
   let index = 0;
   let activeRow: HTMLElement | null = null;
   let userNavigated = false;
   let error = "";
-  let busy = false;
   let frame = 0;
   let watchingLoad = false;
+  let stopDirectory: (() => void) | undefined;
   let keyboardHost: HTMLElement | null = null;
   let lastRowsKey = "";
   let standaloneTimer = 0;
@@ -515,7 +538,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   let dismissed: { input: HTMLTextAreaElement; value: string } | null = null;
 
   function resetDismissal() {
-    dismissed?.input.removeAttribute("data-island-mention-dismissed");
+    if (dismissed) document.documentElement.removeAttribute("data-island-picker-hidden");
     dismissed = null;
   }
 
@@ -623,6 +646,8 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   }
 
   function closeList() {
+    stopDirectory?.();
+    stopDirectory = undefined;
     popoverObserver.disconnect();
     cancelAnimationFrame(frame);
     frame = 0;
@@ -646,7 +671,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     if (!input || !from) return;
     const mention = activeMention(input);
     if (!mention) return;
-    const { composer, paseo } = context();
+    const { composer, serverId } = context();
     const { start, end } = mention;
     const suffix = input.value.slice(end);
     const chars = Array.from(agent.title);
@@ -654,12 +679,14 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     const token = `@${name}${/^\s/u.test(suffix) ? "" : " "}`;
     const draft = input.value.slice(0, start) + token + suffix;
     const caret = start + token.length + Number(suffix.startsWith(" "));
-    selected = { agent, paseo, from, token, start, draft };
+    const item = agentReference(agent, serverId, token.trimEnd());
+    selected = { itemId: item.id, from, token, start, draft };
     error = "";
     closeList();
+    composer.addAttachment({ sourceId, item });
     composer.setPrompt(draft);
     void composer.focus({ selection: { start: caret, end: caret } }).then(scheduleRender, scheduleRender);
-    renderStatus();
+    renderMention();
   }
 
   // Textareas can't style a range. Paint only the mention over the native text.
@@ -690,15 +717,14 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   const resize = new ResizeObserver(layoutMention);
   root.addEventListener("scroll", syncScroll, { capture: true, signal });
 
-  function renderStatus() {
+  function renderMention() {
     const input = edit();
-    if (!input || !selected || !isRouted()) {
+    if (!input || !selected || !hasMention()) {
       resize.disconnect();
       mirror.remove();
-      status.remove();
       return;
     }
-    const { start, agent } = selected;
+    const { start } = selected;
     label.textContent = selected.token.trimEnd();
     label.style.color = context().theme.colors.accent;
     mirror.replaceChildren(input.value.slice(0, start), label, input.value.slice(start + label.textContent.length) + "\u200b");
@@ -709,14 +735,6 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     } else {
       syncScroll();
     }
-    const { t } = context();
-    applyTheme(status);
-    status.textContent = error || (busy
-      ? t("正在发送…", "Sending…")
-      : `${t("发送给", "Send to")} ${agentPath(agent)}`);
-    status.title = `${agentPath(agent)} · ${agent.id}`;
-    status.classList.toggle("island-agent-error", Boolean(error));
-    if (status.parentElement !== root) root.append(status);
   }
 
   function scheduleRender() {
@@ -731,15 +749,13 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     const input = edit();
     const active = owner();
     if (!input || !active || !root.isConnected) {
-      status.remove();
       return closeList();
     }
-    renderStatus();
+    renderMention();
     const typed = input.value;
     if (dismissed?.input === input && dismissed.value === typed) return closeList();
     resetDismissal();
-    const routing = isRouted();
-    const query = routing ? undefined : activeMention(input)?.query;
+    const query = hasMention() ? undefined : activeMention(input)?.query;
     const popoverOpen = Boolean(nativePopover());
     if (query === undefined ||
         (!popoverOpen && document.activeElement !== input && !section.contains(document.activeElement))) {
@@ -748,6 +764,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     const { t, paseo } = context();
     popoverObserver.observe(document.body, { childList: true, subtree: true });
     const { agents, pending } = loadAgents(paseo);
+    stopDirectory ??= subscribeSenders(paseo, scheduleRender);
     if (!watchingLoad && pending) {
       watchingLoad = true;
       pending.then(() => {
@@ -786,7 +803,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     const host = mount?.host ?? section;
     const hostChanged = host !== keyboardHost;
     applyTheme(section);
-    section.setAttribute("aria-label", t("选择收件 Agent", "Choose an agent"));
+    section.setAttribute("aria-label", t("引用 Agent", "Reference an Agent"));
     const rowsKey = JSON.stringify([active, query, error, Boolean(pending) && !groups.length]);
     const rowsChanged = agents !== lastAgents || rowsKey !== lastRowsKey;
     if (rowsChanged) {
@@ -829,6 +846,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
           button.setAttribute("aria-selected", "false");
           button.append(icon, name, workspace, model);
           if (agent.shortId) {
+            button.className = "island-agent-duplicate";
             const id = document.createElement("code");
             id.textContent = agent.shortId;
             button.append(id);
@@ -884,47 +902,39 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
     if (reveal) ensureVisible(next, mount);
   }
 
-  async function send() {
-    const input = edit(), from = owner(), route = selected;
-    if (!input || !from || !route || from !== route.from || route.agent.id === from || busy) return;
-    const draft = input.value;
-    if (!draft.startsWith(route.token, route.start)) return;
-    const text = (draft.slice(0, route.start) + draft.slice(route.start + route.token.length)).trim();
-    const { t, paseo } = context();
-    if (!text || root.querySelector('[data-testid="composer-attachment-tray"], [data-testid^="compose-attachment-"]')) {
-      error = text ? t("此处只发送文本，请先移除附件。", "Remove attachments to send this text.") : t("请输入消息。", "Enter a message.");
-      return renderStatus();
-    }
-    busy = true;
-    error = "";
-    renderStatus();
-    try {
-      const target = paseo.agents.ref(route.agent.id);
-      const snapshot = await target.refresh();
-      if (!snapshot || snapshot.agent.archivedAt || snapshot.agent.background ||
-          (snapshot.agent.id && snapshot.agent.id !== route.agent.id) ||
-          (route.agent.workspaceId && snapshot.agent.workspaceId !== route.agent.workspaceId)) {
-        error = t("目标 Agent 已不可用，请重新选择。", "That agent is no longer available.");
-        return;
-      }
-      if (signal.aborted || selected !== route || !isRouted() || edit()?.value !== draft) return;
-      await target.send(text, { activeTurnBehavior: "queue", sourceAgentId: route.from });
-      if (!signal.aborted && selected === route && isRouted() && edit()?.value === draft) {
-        selected = null;
-        context().composer.setPrompt("");
-        render();
-      }
-    } catch {
-      error = t("未能确认已送达。草稿已保留，请先检查目标会话。", "Delivery was not confirmed. Check the target chat before trying again.");
-    } finally {
-      busy = false;
-      if (!signal.aborted) renderStatus();
+  function hasMention() {
+    return selected && selected.from === owner() && edit()?.value.startsWith(selected.token, selected.start);
+  }
+
+  function removeMention() {
+    const previous = selected;
+    selected = null;
+    if (previous && previous.from === owner()) {
+      context().composer.removeAttachment({ sourceId, itemId: previous.itemId });
     }
   }
 
-  function isRouted() {
-    return selected && selected.paseo === context().paseo && selected.from === owner() &&
-      edit()?.value.startsWith(selected.token, selected.start);
+  // Native send, attachment removal and restored drafts can all bypass DOM input events.
+  function sync() {
+    const { composer } = context();
+    const item = composer.attachments.find(entry =>
+      entry.sourceId === sourceId && entry.item.id.startsWith("mention:"))?.item;
+    if (!item && !selected) return;
+    const from = owner();
+    const input = edit();
+    if (!item || !from || !input) {
+      if (selected) {
+        selected = null;
+        renderMention();
+      }
+      return;
+    }
+    if (selected?.itemId === item.id && hasMention()) return;
+    const start = input.value.indexOf(item.identifier);
+    selected = start === -1 ? null : {
+      itemId: item.id, from, start, token: item.identifier, draft: input.value,
+    };
+    renderMention();
   }
 
   function cancel(event: Event) {
@@ -935,7 +945,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   root.addEventListener("keydown", (event) => {
     const input = edit();
     if (!input || event.target !== input || event.isComposing || event.keyCode === 229) return;
-    if (selected && (event.key === "Backspace" || event.key === "Delete") && isRouted()) {
+    if (selected && (event.key === "Backspace" || event.key === "Delete") && hasMention()) {
       const { start, token } = selected;
       const end = start + token.length;
       const { selectionStart: left, selectionEnd: right } = input;
@@ -950,7 +960,6 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
       }
       // Let the native editor delete the whole mention in a single edit.
       input.setSelectionRange(Math.min(left, start), left === right ? end : Math.max(right, end));
-      selected = null;
       return;
     }
     if (dismissed?.input === input && dismissed.value === input.value) {
@@ -960,18 +969,18 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
       }
       return;
     }
-    if (event.key === "Escape" && activeMention(input) && !isRouted() &&
+    if (event.key === "Escape" && activeMention(input) && !hasMention() &&
         (section.isConnected || nativePopover() || watchingLoad || standaloneTimer)) {
       cancel(event);
       dismissed = { input, value: input.value };
-      input.setAttribute("data-island-mention-dismissed", "");
+      document.documentElement.setAttribute("data-island-picker-hidden", "");
       closeList();
       return;
     }
     const modified = event.ctrlKey || event.metaKey;
     const enter = event.key === "Enter" && !event.shiftKey && !event.altKey;
     const sendKey = enter && (appPreferences().sendShortcut !== "mod-enter" || modified);
-    if (section.isConnected && !isRouted()) {
+    if (section.isConnected && !hasMention()) {
       const mount = nativeMount();
       const items = options(mount);
       if (items.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -994,24 +1003,17 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
       }
       if (sendKey && index >= 0) return cancel(event);
     }
-    if (sendKey && isRouted()) {
-      cancel(event);
-      void send();
-    }
   }, { capture: true, signal });
 
   root.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
     const isSend = button?.querySelector(".lucide-arrow-up, .lucide-list-end, .lucide-list-plus");
-    if (isRouted() && isSend) {
-      cancel(event);
-      void send();
-    } else if (section.isConnected && !isRouted() && index >= 0 && isSend) {
+    if (section.isConnected && index >= 0 && isSend) {
       cancel(event);
     }
   }, { capture: true, signal });
 
-  root.addEventListener("input", (event) => {
+  function onEdit(event: Event) {
     const input = edit();
     if (!input || event.target !== input || (event as InputEvent).isComposing) return;
     resetDismissal();
@@ -1022,32 +1024,39 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
       if (shifted >= 0 && input.value.slice(shifted) === draft.slice(start)) selected.start = shifted;
       selected.draft = input.value;
     }
-    if (!isRouted()) selected = null;
+    if (selected && !hasMention()) removeMention();
     error = "";
     index = 0;
     userNavigated = false;
     selectRow(null);
     render();
-  }, { signal });
-  root.addEventListener("compositionend", render, { signal });
+  }
+  root.addEventListener("input", onEdit, { signal });
+  root.addEventListener("compositionend", onEdit, { signal });
   root.addEventListener("selectionchange", (event) => {
     if (event.target === edit() && !selected && (section.isConnected || standaloneTimer)) scheduleRender();
   }, { signal });
-  root.addEventListener("focusin", render, { signal });
-  root.addEventListener("focusout", () => requestAnimationFrame(() => {
-    if (!signal.aborted && !nativePopover() && !root.contains(document.activeElement) && !section.contains(document.activeElement)) {
-      closeList();
-    }
-  }), { signal });
+  root.addEventListener("focusin", () => {
+    if (dismissed?.input === document.activeElement) document.documentElement.setAttribute("data-island-picker-hidden", "");
+    render();
+  }, { signal });
+  root.addEventListener("focusout", () => {
+    if (dismissed) document.documentElement.removeAttribute("data-island-picker-hidden");
+    requestAnimationFrame(() => {
+      if (!signal.aborted && !nativePopover() && !root.contains(document.activeElement) && !section.contains(document.activeElement)) {
+        closeList();
+      }
+    });
+  }, { signal });
   window.addEventListener("resize", () => { if (section.hasAttribute("data-standalone")) render(); }, { signal });
-  return () => {
+  function dispose() {
     resetDismissal();
     closeList();
     iconObserver.disconnect();
     resize.disconnect();
     mirror.remove();
-    status.remove();
     controller.abort();
     bindings.delete(root);
-  };
+  }
+  return Object.assign(dispose, { sync });
 }

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Icon, Markdown, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { z } from "zod";
-import { senderAgent, senderName, subscribeSenders } from "./agents";
+import { senderAgent, senderName, subscribeSenders } from "../shared/agents";
 import { finishedReply } from "./agent-reply";
 
 const kind = "island-agent-message";

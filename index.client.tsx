@@ -7,7 +7,9 @@ import { ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSect
 import { installAgentMessages } from "./client/agent-message";
 import { setUsageTheme } from "./client/usage";
 import { installTitleSetting } from "./client/title-setting";
-import { watchAgentTitles } from "./client/agents";
+import { watchAgentTitles } from "./shared/agents";
+import { referenceSearch } from "./shared/reference-search";
+import { sourceId } from "./shared/references";
 import {
   bindComposer, defaults, installAppearance, isDesktop, readPalettes, savePalettes, validHex, type Palettes,
 } from "./client/web";
@@ -23,14 +25,15 @@ export default function activate(client: PluginClientContext) {
   if (!isDesktop()) return;
   const t = (zh: string, en: string) => /^zh(?:-|$)/iu.test(client.i18n.locale) ? zh : en;
 
-  function Composer({ theme }: PluginComposerItemProps) {
+  function Composer({ theme, host }: PluginComposerItemProps) {
     useLayoutEffect(() => setUsageTheme(theme), [theme]);
     const composer = useComposer();
     const paseo = usePaseo();
     const [providers, setProviders] = useState<string[]>([]);
-    const current = useRef({ composer, paseo, theme, t, setProviders });
-    current.current = { composer, paseo, theme, t, setProviders };
-    const cleanup = useRef<(() => void) | undefined>(undefined);
+    const current = useRef({ composer, paseo, serverId: host.id, theme, t, setProviders });
+    current.current = { composer, paseo, serverId: host.id, theme, t, setProviders };
+    const cleanup = useRef<ReturnType<typeof bindComposer>>(undefined);
+    useLayoutEffect(() => cleanup.current?.sync(), [composer.attachments, composer.prompt]);
     const attach = useCallback((node: unknown) => {
       cleanup.current?.();
       cleanup.current = node ? bindComposer(node, () => current.current) : undefined;
@@ -93,6 +96,12 @@ export default function activate(client: PluginClientContext) {
   const stopTheme = installAppearance(client, titleSetting.mount);
   const stopTitles = watchAgentTitles(client.paseo);
   const stopAgentMessages = installAgentMessages(client);
+  const stopReferences = client.addAttachmentSource({
+    id: sourceId, title: t("引用 Agent", "Agent reference"), icon: "AtSign",
+    pickerTitle: t("引用 Agent", "Reference an Agent"),
+    searchPlaceholder: t("搜索项目、工作区或 Agent", "Search projects, workspaces or Agents"),
+    search: referenceSearch,
+  });
   const stopComposer = client.addComposerItem({ id: "island-agent", Component: Composer });
   const stopOldScreen = client.addScreen({
     id: "workbench", title: "Island",
@@ -114,6 +123,7 @@ export default function activate(client: PluginClientContext) {
     stopSettings();
     stopOldScreen();
     stopComposer();
+    stopReferences();
     stopAgentMessages();
     stopTheme();
   };
