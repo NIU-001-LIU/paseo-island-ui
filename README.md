@@ -1,12 +1,26 @@
 # Paseo Island UI
 
-**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Agent messages](#agent-messages) · [Data and permissions](#data-and-permissions)
+**English** · [简体中文](README.zh-CN.md) · [Features](#features) · [Quick start](#quick-start) · [Agent messages](#agent-messages) · [Data and permissions](#data-and-permissions)
 
 Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It separates the workspace list, chat and tools into distinct panels. You can check subscription limits and send a task to another Agent without leaving the conversation.
 
 ![Dark theme concept showing a workspace list, a chat with the Agent picker open, two usage rings and a file panel](assets/paseo-island-ui.png)
 
 *Design concept with sample data. The installed interface follows your Paseo version, theme and window size.*
+
+## Features
+
+| Feature | What you can do |
+| --- | --- |
+| [Island layout](#quick-start) | Keep workspaces, chat and tools in separate rounded panels. Collapse the workspace list to give chat more room. |
+| [Themes and colors](#using-the-workspace) | Follow the system theme or choose light or dark mode. Customize the window and each panel separately. |
+| [Navigation](#using-the-workspace) | Return to your workspace with Home, open Search from the left rail or create a workspace above the list. |
+| [Usage rings](#using-the-workspace) | Track the first pinned quota for each account. Hover for all quotas and reset times, or click to open Usage. |
+| [File and Agent picker](#agent-messages) | Type `@` to find files and Agents in one list. Combine project, workspace and Agent names to narrow the results. |
+| [Direct messages](#agent-messages) | Send plain text to one Agent on the same host. Check the destination before sending. Busy Agents queue the message. |
+| [Sender bubbles](#agent-messages) | See who sent an incoming Agent message and click the bubble to read it in full. |
+| [Automatic titles](#automatic-titles) | Name new Agents after their first turn using the host's metadata model. Enabled by default and may use additional quota. |
+| [Sidebar diagnostics](#other-data) | Record slow sidebar interactions and export a local JSON report. Off by default. |
 
 ## Quick start
 
