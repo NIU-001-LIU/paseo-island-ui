@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPath, groupAgents, loadAgents, watchAgentTitles } from "../client/agents.ts";
+import { agentPath, groupAgents, loadAgents, senderName, subscribeSenders, watchAgentTitles } from "../client/agents.ts";
 
 test("group by IDs, search across levels and distinguish same-name agents", async () => {
   const entries = [
@@ -14,10 +14,11 @@ test("group by IDs, search across levels and distinguish same-name agents", asyn
   ].map(([id, workspaceId, day]) => ({
     agent: { id, workspaceId, title: "审查", provider: "codex", model: "GPT", updatedAt: `2026-01-0${day}` },
   }));
-  const directory = loadAgents({
+  const api = {
     workspaces: { list: async () => ({ entries, pageInfo: {} }) },
     agents: { list: async () => ({ entries: agents, pageInfo: {} }) },
-  });
+  };
+  const directory = loadAgents(api);
   await directory.pending;
   const groups = groupAgents(directory.agents, "self", "");
   assert.deepEqual(groups.map(g => [g.scope, ...g.agents.map(a => a.id)]), [
@@ -26,6 +27,49 @@ test("group by IDs, search across levels and distinguish same-name agents", asyn
   assert.equal(agentPath(groups[0].agents[0]), "XDB › 接口 › 审查 #second");
   const matches = groupAgents(directory.agents, "self", "xdb 数据库 审查 gpt third");
   assert.deepEqual(matches.flatMap(g => g.agents.map(a => a.id)), ["third"]);
+  assert.equal(senderName(api, { id: "second" }), "审查 · 接口 #second");
+  assert.equal(senderName(api, { id: "third" }), "审查 · 数据库 #third");
+});
+
+test("bubbles share the picker directory and follow generated titles and renames", async () => {
+  let notify;
+  let requests = 0;
+  const sender = { id: "abcdef12-3456", title: "之前的名字" };
+  const agent = { id: sender.id, title: "New agent", cwd: "/web" };
+  const other = { id: "76543210", title: "前端开发", cwd: "/mobile" };
+  const api = {
+    agents: {
+      subscribe: fn => { notify = fn; },
+      list: async () => {
+        requests++;
+        return { entries: [{ agent }, { agent: other }], pageInfo: {} };
+      },
+    },
+    workspaces: { list: async () => ({ entries: [], pageInfo: {} }) },
+  };
+  watchAgentTitles(api);
+  const labels = [];
+  const stop = subscribeSenders(api, () => labels.push(senderName(api, sender)));
+  const stopOther = subscribeSenders(api, () => {});
+  await loadAgents(api).pending;
+  notify({ kind: "upsert", agent });
+  assert.equal(requests, 1);
+  assert.equal(senderName(api, { id: sender.id }), "#abcdef1");
+  agent.title = "前端开发";
+  notify({ kind: "upsert", agent });
+  await loadAgents(api).pending;
+  assert.equal(senderName(api, { id: agent.id }), "前端开发 · web");
+  agent.title = "页面设计";
+  notify({ kind: "upsert", agent });
+  await loadAgents(api).pending;
+  assert.deepEqual(labels, ["之前的名字", "前端开发 · web", "页面设计"]);
+  assert.equal(senderName(undefined, sender), "之前的名字");
+  assert.equal(senderName(undefined, { id: sender.id, title: sender.id }), "#abcdef1");
+  stop();
+  stopOther();
+  agent.title = "不再监听";
+  notify({ kind: "upsert", agent });
+  assert.equal(requests, 3);
 });
 
 test("refresh mentions on rename without reloading the directory for every update", async () => {

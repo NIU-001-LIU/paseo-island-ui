@@ -838,9 +838,9 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
         error = t("目标 Agent 已不可用，请重新选择。", "That agent is no longer available.");
         return;
       }
-      if (signal.aborted || selected !== route || edit()?.value !== draft || owner() !== from) return;
-      await target.send(text, { activeTurnBehavior: "queue" });
-      if (!signal.aborted && selected === route && owner() === from && edit()?.value === draft) {
+      if (signal.aborted || selected !== route || !isRouted() || edit()?.value !== draft) return;
+      await target.send(text, { activeTurnBehavior: "queue", sourceAgentId: route.from });
+      if (!signal.aborted && selected === route && isRouted() && edit()?.value === draft) {
         selected = null;
         context().composer.setPrompt("");
         render();

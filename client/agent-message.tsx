@@ -1,21 +1,27 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Pressable, Text } from "react-native";
 import { Icon, Markdown, Modal } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { z } from "zod";
+import { senderName, subscribeSenders } from "./agents";
 
 const kind = "island-agent-message";
 const message = z.object({
   event: z.literal("message"),
-  sender: z.object({ id: z.string().min(1), title: z.string().optional() }),
+  sender: z.object({ id: z.string().min(1), title: z.string().nullish(), serverId: z.string().nullish() }),
   text: z.string(),
 });
 
 export function installAgentMessages(client: PluginClientContext) {
-  function AgentMessage({ item, theme }: PluginTimelineItemProps<z.infer<typeof message>>) {
+  const subscribe = (notify: () => void) => subscribeSenders(client.paseo, notify);
+  const skip = () => () => {};
+
+  function AgentMessage({ item, theme, host }: PluginTimelineItemProps<z.infer<typeof message>>) {
     const { sender, text } = item.data;
     const [open, setOpen] = useState(false);
-    const source = sender.title?.trim() || sender.id;
+    const local = !sender.serverId || sender.serverId === host.id;
+    const source = useSyncExternalStore(local ? subscribe : skip,
+      () => senderName(local ? client.paseo : undefined, sender));
     const zh = /^zh(?:-|$)/i.test(client.i18n.locale);
     const label = zh ? `来自 ${source}` : `From ${source}`;
     const colors: typeof theme.colors & { surface3?: string } = theme.colors;

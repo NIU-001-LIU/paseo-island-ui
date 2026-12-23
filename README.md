@@ -71,7 +71,9 @@ Suppose you are working in **Atlas** and want a second Agent to review a change.
 2. Choose **Code review** and check the destination below the composer, for example **Atlas › Search filters › Code review**. Matching names include a short ID.
 3. Add `Check the date filter for timezone bugs.` and send. Island removes the mention and sends just the text to that Agent. If the recipient is busy, Paseo queues the message.
 
-**One recipient, same host, text only.** Search can combine a project, workspace, Agent name, provider, model or ID. Selecting a result establishes the destination. Typing a name by hand does not. When Paseo supplies an incoming Agent message with sender details, click the sender bubble to read the full message.
+**One recipient, same host, text only.** Search can combine a project, workspace, Agent name, provider, model or ID. Selecting a result establishes the destination. Typing a name by hand does not.
+
+When you send with `@`, Paseo identifies the current Agent as the sender. The recipient sees a one-line bubble such as **From Frontend**. Click it to preview the full message in Markdown. Bubbles use the sender’s current name and add the workspace for duplicate names, then a short ID if needed. If the sender is unavailable, the bubble uses the name recorded in the message or a short ID.
 
 | Key | Action |
 | --- | --- |
