@@ -5,6 +5,37 @@ import { agentPath, agentReference, quoteReference } from "../shared/references.
 
 const bubbleLabel = (api, sender) => senderName(senderAgent(api, sender.id), sender);
 
+test("a live directory survives the old 15s timeout and refreshes on workspace rename", async () => {
+  let reads = 0, notify;
+  const workspace = { id: "dev", name: "Design", projectId: "test" };
+  const api = {
+    agents: {
+      subscribe: () => () => {},
+      list: async () => {
+        reads++;
+        return { entries: [{ agent: { id: "a", workspaceId: "dev", title: "Coding" } }], pageInfo: {} };
+      },
+    },
+    workspaces: {
+      subscribe: fn => { notify = fn; return () => {}; },
+      list: async () => ({ entries: [workspace], pageInfo: {} }),
+    },
+  };
+  const stop = watchAgentTitles(api);
+  const directory = loadAgents(api);
+  await directory.pending;
+  directory.expires -= 16000;
+  notify({ kind: "upsert", workspace });
+  await loadAgents(api).pending;
+  assert.equal(reads, 1);
+  workspace.name = "Build";
+  notify({ kind: "upsert", workspace });
+  await loadAgents(api).pending;
+  assert.equal(senderAgent(api, "a").workspace, "Build");
+  assert.equal(reads, 2);
+  stop();
+});
+
 test("group by IDs, search across levels and distinguish same-name agents", async () => {
   const entries = [
     { id: "main", title: "接口", projectId: "p1", projectCustomName: "XDB" },

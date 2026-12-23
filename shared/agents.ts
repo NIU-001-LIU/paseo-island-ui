@@ -3,12 +3,16 @@ import type { AgentSnapshotPayload, WorkspaceDescriptorPayload } from "@getpaseo
 type Page = { limit: number; cursor?: string };
 type Result<T> = Promise<{ entries: T[]; pageInfo: { nextCursor?: string | null } }>;
 type Update = { kind: "upsert"; agent: AgentSnapshotPayload } | { kind: "remove"; agentId: string };
+type WorkspaceUpdate = { kind: "upsert"; workspace: WorkspaceDescriptorPayload } | { kind: "remove"; id: string };
 export type AgentClient = {
   agents: {
     list(input: { page: Page; filter: { includeArchived: false } }): Result<{ agent: AgentSnapshotPayload }>;
     subscribe(listener: (update: Update) => void): () => void;
   };
-  workspaces: { list(input: { page: Page }): Result<WorkspaceDescriptorPayload> };
+  workspaces: {
+    list(input: { page: Page }): Result<WorkspaceDescriptorPayload>;
+    subscribe?(listener: (update: WorkspaceUpdate) => void): () => void;
+  };
 };
 type Workspace = { workspace: string; project: string; projectId: string | null };
 type Group = { scope: "workspace" | "project" | "other"; project: string; agents: Agent[] };
@@ -23,18 +27,20 @@ function agentTitle(id: string, title?: string | null) {
 }
 
 // ========== 1. Resolve each Agent's workspace and project ==========
+function workspaceInfo(ws: WorkspaceDescriptorPayload): Workspace {
+  return {
+    workspace: clean(ws.title || ws.name || folder(ws.workspaceDirectory)),
+    project: clean(ws.projectCustomName || ws.projectDisplayName || folder(ws.projectRootPath || "")),
+    projectId: ws.projectId,
+  };
+}
+
 async function listWorkspaces(paseo: AgentClient) {
   const result = new Map<string, Workspace>();
   let cursor: string | undefined;
   do {
     const page = await paseo.workspaces.list({ page: { limit: 200, cursor } });
-    for (const ws of page.entries) {
-      result.set(ws.id, {
-        workspace: clean(ws.title || ws.name || folder(ws.workspaceDirectory)),
-        project: clean(ws.projectCustomName || ws.projectDisplayName || folder(ws.projectRootPath || "")),
-        projectId: ws.projectId,
-      });
-    }
+    for (const ws of page.entries) result.set(ws.id, workspaceInfo(ws));
     cursor = page.pageInfo.nextCursor ?? undefined;
   } while (cursor);
   return result;
@@ -99,9 +105,21 @@ type Directory = {
   pending?: Promise<void>;
 };
 const directories = new WeakMap<AgentClient, Directory>();
+const live = new WeakSet<AgentClient>();
 
 export function watchAgentTitles(paseo: AgentClient) {
-  return paseo.agents.subscribe(update => {
+  const stopWorkspaces = paseo.workspaces.subscribe?.(update => {
+    const directory = directories.get(paseo);
+    if (!directory) return;
+    if (update.kind === "upsert") {
+      const prev = directory.workspaces.get(update.workspace.id);
+      const next = workspaceInfo(update.workspace);
+      if (prev?.workspace === next.workspace && prev.project === next.project && prev.projectId === next.projectId) return;
+    }
+    directory.expires = 0;
+    if (directory.listeners.size) loadAgents(paseo).pending?.catch(() => {});
+  });
+  const stopAgents = paseo.agents.subscribe(update => {
     const directory = directories.get(paseo);
     if (!directory) return;
     const id = update.kind === "remove" ? update.agentId : update.agent.id;
@@ -117,6 +135,12 @@ export function watchAgentTitles(paseo: AgentClient) {
     if (raw) agents.push(toAgent(raw, directory.workspaces));
     publish(directory, agents);
   });
+  if (stopWorkspaces) live.add(paseo);
+  return () => {
+    live.delete(paseo);
+    stopWorkspaces?.();
+    stopAgents();
+  };
 }
 
 export function loadAgents(paseo: AgentClient): Directory {
@@ -133,7 +157,8 @@ export function loadAgents(paseo: AgentClient): Directory {
       if (value) rows.set(id, value);
       else rows.delete(id);
     }
-    directory.expires = Date.now() + 15000;
+    // Live desktop subscriptions cover normal changes. Reconcile occasionally after missed events.
+    directory.expires = Date.now() + (live.has(paseo) && workspaces ? 120000 : 15000);
     const names = directory.workspaces;
     publish(directory, Array.from(rows.values(), agent => toAgent(agent, names)));
   }).catch((err) => {

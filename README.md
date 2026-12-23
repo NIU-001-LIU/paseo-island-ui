@@ -73,6 +73,8 @@ Suppose you are working in **Atlas** and want a second Agent to review a change.
 
 **Your message stays in the current chat.** Selecting an Agent on the same host attaches its name, full Agent ID, server ID, workspace and project. Your current Agent uses the request and its available tools to decide whether to check status or contact that Agent. Typing a name alone adds no identity.
 
+You can reference several Agents in one message. For example, select **Coding** and **Review** from the `@` list as you write `Please have @Coding fix the filter and @Review check the change.` Each card holds a separate Agent ID. Click × on a card to remove its mention, or delete the mention to remove its card. Other references and draft text stay in place.
+
 Incoming Agent messages show the provider icon, Agent name, workspace, project, send icon and chevron. Click the header to expand the Markdown message to the full chat width. Click again to collapse.
 
 When another Agent finishes a task and the notification includes a reply, a green check marks the bubble. Expand it to read the reply. If Paseo shortened the text, a note points you to the sender’s chat for the full response. Errors, permission requests and notifications without a reply keep Paseo’s native controls.

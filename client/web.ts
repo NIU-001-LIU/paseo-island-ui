@@ -9,6 +9,7 @@ import { bindUsage, type UsagePreferences } from "./usage";
 import { bindNavigation } from "./navigation";
 import { groupAgents, loadAgents, subscribeSenders, type Agent, type AgentClient } from "../shared/agents";
 import { agentPath, agentReference, quoteReference, sourceId } from "../shared/references";
+import { deletionRange, moveMentions, removeCards, restoreMentions, type Mention } from "./mentions";
 
 type Mode = "light" | "dark";
 type Colors = Record<"frame" | "sidebar" | "chat" | "right", string>;
@@ -350,24 +351,24 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
 
 // ========== 2. Agent picker and references for the current chat ==========
 type ComposerContext = {
-  composer: Pick<PluginComposer, "setPrompt" | "focus" | "attachments" | "addAttachment" | "removeAttachment">;
+  composer: Pick<PluginComposer, "prompt" | "setPrompt" | "focus" | "attachments" | "addAttachment" | "removeAttachment">;
   paseo: AgentClient;
   serverId: string;
   setProviders: (providers: string[]) => void;
   theme: PluginTheme;
   t: (zh: string, en: string) => string;
 };
-type Mention = { itemId: string; from: string; token: string; start: number; draft: string };
 type NativeMount = { popover: HTMLElement; host: HTMLElement; scroller: HTMLElement | null; inverted: boolean };
 const bindings = new WeakSet<HTMLElement>();
 const nativePopoverSelector = '[data-testid="composer-autocomplete-popover"]';
 
-function activeMention(input: HTMLTextAreaElement) {
+function activeMention(input: HTMLTextAreaElement, mentions: Mention[]) {
   const end = input.selectionStart;
   if (end !== input.selectionEnd) return;
   const before = input.value.slice(0, end);
   const start = before.lastIndexOf("@");
   if (start < 0 || (start > 0 && /[\w+]/u.test(before[start - 1]))) return;
+  if (mentions.some(m => start >= m.start && start < m.start + m.token.length)) return;
   const query = before.slice(start + 1);
   if (!/[\r\n"<>]/u.test(query)) return { start, end, query };
 }
@@ -521,7 +522,9 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     }
     return cachedMount;
   };
-  let selected: Mention | null = null;
+  let mentions: Mention[] = [];
+  let draft = "";
+  let draftOwner: string | undefined;
   let lastAgents: Agent[] | undefined;
   let agentButtons: HTMLButtonElement[] = [];
   let index = 0;
@@ -669,18 +672,23 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const input = edit();
     const from = owner();
     if (!input || !from) return;
-    const mention = activeMention(input);
+    const mention = activeMention(input, mentions);
     if (!mention) return;
     const { composer, serverId } = context();
     const { start, end } = mention;
     const suffix = input.value.slice(end);
     const chars = Array.from(agent.title);
     const name = chars.length > 28 ? chars.slice(0, 27).join("") + "…" : agent.title;
-    const token = `@${name}${/^\s/u.test(suffix) ? "" : " "}`;
-    const draft = input.value.slice(0, start) + token + suffix;
-    const caret = start + token.length + Number(suffix.startsWith(" "));
-    const item = agentReference(agent, serverId, token.trimEnd());
-    selected = { itemId: item.id, from, token, start, draft };
+    const shortId = agent.shortId || (chars.length > 28 ? "#" + agent.id.slice(0, 7) : "");
+    const token = [`@${name}`, shortId].filter(Boolean).join(" ");
+    const addedSpace = !/^\s/u.test(suffix);
+    const item = agentReference(agent, serverId, token);
+    draftOwner = from;
+    draft = input.value.slice(0, start) + token + (addedSpace ? " " : "") + suffix;
+    const caret = start + token.length + Number(addedSpace || suffix.startsWith(" "));
+    mentions = moveMentions(mentions, input.value, draft, caret);
+    mentions.push({ itemId: item.id, token, start, addedSpace });
+    mentions.sort((a, b) => a.start - b.start);
     error = "";
     closeList();
     composer.addAttachment({ sourceId, item });
@@ -693,7 +701,6 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
   const mirror = document.createElement("div");
   mirror.className = "island-agent-mention";
   mirror.setAttribute("aria-hidden", "true");
-  const label = document.createElement("span");
   function syncScroll() {
     const input = edit();
     if (!input || !mirror.isConnected) return;
@@ -719,15 +726,21 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
 
   function renderMention() {
     const input = edit();
-    if (!input || !selected || !hasMention()) {
+    if (!input || !mentions.length || draftOwner !== owner() || input.value !== draft) {
       resize.disconnect();
       mirror.remove();
       return;
     }
-    const { start } = selected;
-    label.textContent = selected.token.trimEnd();
-    label.style.color = context().theme.colors.accent;
-    mirror.replaceChildren(input.value.slice(0, start), label, input.value.slice(start + label.textContent.length) + "\u200b");
+    const parts: (string | HTMLElement)[] = [];
+    let cursor = 0;
+    for (const { start, token } of mentions) {
+      const label = document.createElement("span");
+      label.textContent = token;
+      label.style.color = context().theme.colors.accent;
+      parts.push(draft.slice(cursor, start), label);
+      cursor = start + token.length;
+    }
+    mirror.replaceChildren(...parts, draft.slice(cursor) + "\u200b");
     if (mirror.previousElementSibling !== input) {
       input.after(mirror);
       resize.observe(input);
@@ -755,7 +768,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const typed = input.value;
     if (dismissed?.input === input && dismissed.value === typed) return closeList();
     resetDismissal();
-    const query = hasMention() ? undefined : activeMention(input)?.query;
+    const query = activeMention(input, mentions)?.query;
     const popoverOpen = Boolean(nativePopover());
     if (query === undefined ||
         (!popoverOpen && document.activeElement !== input && !section.contains(document.activeElement))) {
@@ -776,7 +789,8 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
         if (!signal.aborted) scheduleRender();
       });
     }
-    const groups = groupAgents(agents, active, query);
+    const ids = new Set(mentions.map(m => m.itemId));
+    const groups = groupAgents(ids.size ? agents.filter(agent => !ids.has(`mention:${agent.id}`)) : agents, active, query);
     if (!groups.length && !error && !pending) {
       return closeList();
     }
@@ -804,7 +818,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const hostChanged = host !== keyboardHost;
     applyTheme(section);
     section.setAttribute("aria-label", t("引用 Agent", "Reference an Agent"));
-    const rowsKey = JSON.stringify([active, query, error, Boolean(pending) && !groups.length]);
+    const rowsKey = JSON.stringify([active, query, ...ids, error, Boolean(pending) && !groups.length]);
     const rowsChanged = agents !== lastAgents || rowsKey !== lastRowsKey;
     if (rowsChanged) {
       if (agents !== lastAgents) {
@@ -902,38 +916,29 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     if (reveal) ensureVisible(next, mount);
   }
 
-  function hasMention() {
-    return selected && selected.from === owner() && edit()?.value.startsWith(selected.token, selected.start);
-  }
-
-  function removeMention() {
-    const previous = selected;
-    selected = null;
-    if (previous && previous.from === owner()) {
-      context().composer.removeAttachment({ sourceId, itemId: previous.itemId });
-    }
-  }
-
-  // Native send, attachment removal and restored drafts can all bypass DOM input events.
+  // Clear only references belonging to this draft. Native send and tab changes can reset both fields.
   function sync() {
     const { composer } = context();
-    const item = composer.attachments.find(entry =>
-      entry.sourceId === sourceId && entry.item.id.startsWith("mention:"))?.item;
-    if (!item && !selected) return;
-    const from = owner();
-    const input = edit();
-    if (!item || !from || !input) {
-      if (selected) {
-        selected = null;
-        renderMention();
-      }
+    const items = composer.attachments.filter(entry =>
+      entry.sourceId === sourceId && entry.item.id.startsWith("mention:")).map(entry => entry.item);
+    if (!items.length && !mentions.length) return;
+    const from = owner(), input = edit();
+    if (!input || !from) return;
+    const ids = new Set(items.map(item => item.id));
+    if (from === draftOwner && input.value === draft && composer.prompt === draft &&
+        mentions.some(m => !ids.has(m.itemId))) {
+      const next = removeCards(mentions, draft, ids);
+      draft = next.text;
+      mentions = next.mentions;
+      composer.setPrompt(draft);
+    } else if (from !== draftOwner || input.value !== draft || items.length !== mentions.length ||
+               mentions.some(m => !ids.has(m.itemId))) {
+      draftOwner = from;
+      draft = input.value;
+      mentions = restoreMentions(draft, items);
+    } else {
       return;
     }
-    if (selected?.itemId === item.id && hasMention()) return;
-    const start = input.value.indexOf(item.identifier);
-    selected = start === -1 ? null : {
-      itemId: item.id, from, start, token: item.identifier, draft: input.value,
-    };
     renderMention();
   }
 
@@ -945,22 +950,12 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
   root.addEventListener("keydown", (event) => {
     const input = edit();
     if (!input || event.target !== input || event.isComposing || event.keyCode === 229) return;
-    if (selected && (event.key === "Backspace" || event.key === "Delete") && hasMention()) {
-      const { start, token } = selected;
-      const end = start + token.length;
-      const { selectionStart: left, selectionEnd: right } = input;
-      if (left !== right) {
-        if (left >= end || right <= start) return;
-      } else if (event.key === "Backspace") {
-        // The picker can move past an existing space. Keep that space in the draft.
-        const after = end + Number(!token.endsWith(" ") && input.value[end] === " ");
-        if (left <= start || left > after) return;
-      } else if (left < start || left >= end) {
+    if (mentions.length && draftOwner === owner() && (event.key === "Backspace" || event.key === "Delete")) {
+      const range = deletionRange(mentions, input.value, input.selectionStart, input.selectionEnd, event.key === "Backspace");
+      if (range) {
+        input.setSelectionRange(range.start, range.end);
         return;
       }
-      // Let the native editor delete the whole mention in a single edit.
-      input.setSelectionRange(Math.min(left, start), left === right ? end : Math.max(right, end));
-      return;
     }
     if (dismissed?.input === input && dismissed.value === input.value) {
       // Paseo still listens for file selection while the @ query is in the draft.
@@ -969,7 +964,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
       }
       return;
     }
-    if (event.key === "Escape" && activeMention(input) && !hasMention() &&
+    if (event.key === "Escape" && activeMention(input, mentions) &&
         (section.isConnected || nativePopover() || watchingLoad || standaloneTimer)) {
       cancel(event);
       dismissed = { input, value: input.value };
@@ -980,7 +975,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const modified = event.ctrlKey || event.metaKey;
     const enter = event.key === "Enter" && !event.shiftKey && !event.altKey;
     const sendKey = enter && (appPreferences().sendShortcut !== "mod-enter" || modified);
-    if (section.isConnected && !hasMention()) {
+    if (section.isConnected) {
       const mount = nativeMount();
       const items = options(mount);
       if (items.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -1017,14 +1012,16 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const input = edit();
     if (!input || event.target !== input || (event as InputEvent).isComposing) return;
     resetDismissal();
-    if (selected) {
-      // Follow edits before the mention without matching a different copy of its name.
-      const { draft, start } = selected;
-      const shifted = start + input.value.length - draft.length;
-      if (shifted >= 0 && input.value.slice(shifted) === draft.slice(start)) selected.start = shifted;
-      selected.draft = input.value;
+    if (mentions.length && draftOwner === owner()) {
+      const previous = mentions;
+      mentions = moveMentions(previous, draft, input.value, input.selectionStart);
+      draft = input.value;
+      for (const m of previous) {
+        if (!mentions.some(n => n.itemId === m.itemId)) {
+          context().composer.removeAttachment({ sourceId, itemId: m.itemId });
+        }
+      }
     }
-    if (selected && !hasMention()) removeMention();
     error = "";
     index = 0;
     userNavigated = false;
@@ -1034,7 +1031,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
   root.addEventListener("input", onEdit, { signal });
   root.addEventListener("compositionend", onEdit, { signal });
   root.addEventListener("selectionchange", (event) => {
-    if (event.target === edit() && !selected && (section.isConnected || standaloneTimer)) scheduleRender();
+    if (event.target === edit() && (section.isConnected || standaloneTimer)) scheduleRender();
   }, { signal });
   root.addEventListener("focusin", () => {
     if (dismissed?.input === document.activeElement) document.documentElement.setAttribute("data-island-picker-hidden", "");
