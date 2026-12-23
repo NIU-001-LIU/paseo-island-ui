@@ -1,6 +1,10 @@
 {
   "id": "island-paseo",
   "name": "Paseo Island UI",
-  "description": "A panel layout for Paseo Desktop with customizable themes, usage rings, direct Agent messages and automatic Agent titles.",
+  "description": "A clean, elegant Paseo Desktop layout with quick Agent messaging and quota rings.",
+  "translations": {
+    "zh-CN": { "description": "简洁 优雅 高效" }
+  },
+  "media": ["assets/island-desktop.png"],
   "requirements": { "paseo": ">=0.22.1" }
 }
