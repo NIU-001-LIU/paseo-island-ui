@@ -3,9 +3,8 @@ import { View } from "react-native";
 import {
   useComposer, usePaseo, type PluginClientContext, type PluginComposerItemProps,
 } from "@getpaseo/plugin/client";
-import { ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { installAgentMessages } from "./client/agent-message";
-import { createSidebarDiagnostics } from "./client/sidebar-diagnostics";
 import { setUsageTheme } from "./client/usage";
 import { installTitleSetting } from "./client/title-setting";
 import { watchAgentTitles } from "./client/agents";
@@ -23,7 +22,6 @@ const fields = [
 export default function activate(client: PluginClientContext) {
   if (!isDesktop()) return;
   const t = (zh: string, en: string) => /^zh(?:-|$)/iu.test(client.i18n.locale) ? zh : en;
-  const diagnostics = createSidebarDiagnostics();
 
   function Composer({ theme }: PluginComposerItemProps) {
     useLayoutEffect(() => setUsageTheme(theme), [theme]);
@@ -51,7 +49,6 @@ export default function activate(client: PluginClientContext) {
   function Appearance() {
     const [colors, setColors] = useState(readPalettes);
     const [revision, setRevision] = useState(0);
-    const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(diagnostics.enabled);
     const modes = ["light", "dark"] as const;
 
     function setColor(mode: keyof Palettes, surface: keyof Palettes["light"], value: string) {
@@ -89,17 +86,6 @@ export default function activate(client: PluginClientContext) {
       <SettingsCard>
         <SettingsAction label={t("配色", "Colors")} actionLabel={t("恢复默认", "Reset")} onPress={reset} />
       </SettingsCard>
-      <SettingsSection title={t("侧栏诊断", "Sidebar diagnostics")}>
-        <SettingsCard>
-          <SettingsSwitch label={t("记录侧栏卡顿", "Record sidebar lag")} value={diagnosticsEnabled}
-            onValueChange={(enabled) => {
-              diagnostics.setEnabled(enabled);
-              setDiagnosticsEnabled(enabled);
-            }} />
-          <SettingsAction label={t("诊断记录", "Diagnostic reports")} actionLabel={t("导出 JSON", "Export JSON")}
-            onPress={diagnostics.export} />
-        </SettingsCard>
-      </SettingsSection>
     </>;
   }
 
@@ -129,7 +115,6 @@ export default function activate(client: PluginClientContext) {
     stopOldScreen();
     stopComposer();
     stopAgentMessages();
-    diagnostics.stop();
     stopTheme();
   };
 }

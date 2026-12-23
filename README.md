@@ -18,9 +18,9 @@ Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It
 | [Usage rings](#using-the-workspace) | Track the first pinned quota for each account. Hover for all quotas and reset times, or click to open Usage. |
 | [File and Agent picker](#agent-messages) | Type `@` to find files and Agents in one list. Combine project, workspace and Agent names to narrow the results. |
 | [Direct messages](#agent-messages) | Send plain text to one Agent on the same host. Check the destination before sending. Busy Agents queue the message. |
-| [Sender bubbles](#agent-messages) | Identify the sender by provider icon and Agent name. Click the header to expand or collapse the message in chat. |
+| [Sender bubbles](#agent-messages) | See the provider icon, Agent, workspace and project. Click the header to expand the message to the full chat width. |
 | [Automatic titles](#automatic-titles) | Name new Agents after their first turn using the host's metadata model. Enabled by default and may use additional quota. |
-| [Sidebar diagnostics](#other-data) | Record slow sidebar interactions and export a local JSON report. Off by default. |
+| [Quote selected text](#agent-messages) | Select text in chat and click **Add to chat** to append a quote to your draft. |
 
 ## Quick start
 
@@ -73,9 +73,11 @@ Suppose you are working in **Atlas** and want a second Agent to review a change.
 
 **One recipient, same host, text only.** Search can combine a project, workspace, Agent name, provider, model or ID. Selecting a result establishes the destination. Typing a name by hand does not.
 
-When you send with `@`, Paseo identifies the current Agent as the sender. The recipient sees a right-aligned bubble with the provider icon and Agent name. Click the header to expand the Markdown message in chat, then click it again to collapse. You can select and copy text while the bubble is open.
+When you send with `@`, Paseo identifies the current Agent as the sender. The header shows the provider icon, Agent name, workspace, project, send icon and chevron. Click it to expand the Markdown message to the full chat width. Click again to collapse.
 
-Bubbles use the sender’s current name and add the workspace for duplicate names, then a short ID if needed. If the sender is unavailable, the bubble displays a generic icon and the recorded name or a short ID.
+Bubbles use the sender’s current name in Paseo or the name recorded in the message. When names, workspaces and projects match, a short ID distinguishes the senders. If neither name is available, the bubble displays `Agent #` followed by a short ID.
+
+Select text in chat, including an expanded Agent message, and click **Add to chat**. Island appends a Markdown quote to the draft in that pane and leaves it ready for you to send. Press Esc to dismiss the button.
 
 | Key | Action |
 | --- | --- |
@@ -99,7 +101,7 @@ The plugin requests a 6–15 character title, using Simplified Chinese by defaul
 
 - **Usage** reads Paseo's cached reports. Island makes no separate quota requests to providers.
 - **Direct messages** go through Paseo to the selected Agent. The recipient's model may process the text.
-- **Colors and diagnostics** stay in local app storage. Sidebar diagnostics are off by default. If enabled, Island keeps up to 20 recent lag reports. Review exported JSON before sharing it.
+- **Colors** stay in local app storage.
 
 ## Troubleshooting
 

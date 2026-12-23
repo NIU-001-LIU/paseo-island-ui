@@ -64,16 +64,17 @@ async function listAgents(paseo: AgentClient) {
       shortId: "",
     };
   });
-  const counts = new Map<string, number>();
+  const senders = new Map<string, (typeof agents)[number]>();
   for (const agent of agents) {
     if (!duplicates.has(agent.title)) continue;
     agent.shortId = `#${agent.id.slice(0, 7)}`;
-    agent.senderLabel = [agent.title, agent.workspace].filter(Boolean).join(" · ");
-    counts.set(agent.senderLabel, (counts.get(agent.senderLabel) ?? 0) + 1);
-  }
-  for (const agent of agents) {
-    if (agent.shortId && (!agent.workspace || counts.get(agent.senderLabel)! > 1)) {
-      agent.senderLabel += ` ${agent.shortId}`;
+    const key = JSON.stringify([agent.title, agent.workspace, agent.project]);
+    const same = senders.get(key);
+    if (same) {
+      same.senderLabel = `${same.title} ${same.shortId}`;
+      agent.senderLabel = `${agent.title} ${agent.shortId}`;
+    } else {
+      senders.set(key, agent);
     }
   }
   return agents.sort((a, b) => b.updated - a.updated ||
@@ -136,7 +137,7 @@ export function senderAgent(paseo: AgentClient, id: string) {
 }
 
 export function senderName(agent: Agent | undefined, sender: { id: string; title?: string | null }) {
-  return agent?.senderLabel || agentTitle(sender.id, sender.title) || `#${sender.id.slice(0, 7)}`;
+  return agent?.senderLabel || agentTitle(sender.id, sender.title) || `Agent #${sender.id.slice(0, 7)}`;
 }
 
 // ========== 3. Keep recent activity order within each scope ==========

@@ -29,8 +29,20 @@ test("group by IDs, search across levels and distinguish same-name agents", asyn
   assert.equal(agentPath(groups[0].agents[0]), "XDB › 接口 › 审查 #second");
   const matches = groupAgents(directory.agents, "self", "xdb 数据库 审查 gpt third");
   assert.deepEqual(matches.flatMap(g => g.agents.map(a => a.id)), ["third"]);
-  assert.equal(bubbleLabel(api, { id: "second" }), "审查 · 接口 #second");
-  assert.equal(bubbleLabel(api, { id: "third" }), "审查 · 数据库 #third");
+  assert.equal(bubbleLabel(api, { id: "second" }), "审查 #second");
+  assert.equal(bubbleLabel(api, { id: "third" }), "审查 #third");
+});
+
+test("the bubble and picker preserve the actual Agent title", async () => {
+  const agent = { id: "abcdef12-3456", title: "# Files pasted by the user:", provider: "antigravity", cwd: "/web" };
+  const api = {
+    agents: { list: async () => ({ entries: [{ agent }], pageInfo: {} }) },
+    workspaces: { list: async () => ({ entries: [], pageInfo: {} }) },
+  };
+  await loadAgents(api).pending;
+  assert.equal(bubbleLabel(api, { ...agent, title: "旧名称" }), agent.title);
+  assert.equal(senderName(undefined, agent), agent.title);
+  assert.equal(senderAgent(api, agent.id).title, agent.title);
 });
 
 test("bubbles share the picker directory and follow generated titles and renames", async () => {
@@ -56,17 +68,17 @@ test("bubbles share the picker directory and follow generated titles and renames
   await loadAgents(api).pending;
   notify({ kind: "upsert", agent });
   assert.equal(requests, 1);
-  assert.equal(bubbleLabel(api, { id: sender.id }), "#abcdef1");
+  assert.equal(bubbleLabel(api, { id: sender.id }), "Agent #abcdef1");
   agent.title = "前端开发";
   notify({ kind: "upsert", agent });
   await loadAgents(api).pending;
-  assert.equal(bubbleLabel(api, { id: agent.id }), "前端开发 · web");
+  assert.equal(bubbleLabel(api, { id: agent.id }), "前端开发");
   agent.title = "页面设计";
   notify({ kind: "upsert", agent });
   await loadAgents(api).pending;
-  assert.deepEqual(labels, ["之前的名字", "前端开发 · web", "页面设计"]);
+  assert.deepEqual(labels, ["之前的名字", "前端开发", "页面设计"]);
   assert.equal(senderName(undefined, sender), "之前的名字");
-  assert.equal(senderName(undefined, { id: sender.id, title: sender.id }), "#abcdef1");
+  assert.equal(senderName(undefined, { id: sender.id, title: sender.id }), "Agent #abcdef1");
   stop();
   stopOther();
   agent.title = "不再监听";

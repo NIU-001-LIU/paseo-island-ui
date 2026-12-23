@@ -367,6 +367,74 @@ function createChatIcon(): SVGSVGElement {
   return svg;
 }
 
+// Keep a selection in its own pane, even when two chats are open side by side.
+function bindChatSelection(root: HTMLElement, context: () => ComposerContext, owner: () => string | undefined, signal: AbortSignal) {
+  const pane = '[data-testid^="workspace-pane-"]';
+  const button = document.createElement("button");
+  button.className = "island-add-to-chat";
+  button.type = "button";
+  const hide = () => button.remove();
+  let agentId: string | undefined;
+
+  function selectedText() {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const node = range.commonAncestorContainer;
+    const chat = (node instanceof Element ? node : node.parentElement)?.closest('[data-testid="agent-chat-scroll"]');
+    const container = chat?.closest(pane);
+    if (!container || container !== root.closest(pane)) return;
+    const text = selection.toString().trim();
+    if (text) return { range, text, selection };
+  }
+
+  function show() {
+    hide();
+    const selected = selectedText();
+    if (!selected) return;
+    agentId = owner();
+    if (!agentId) return;
+    const { t, theme: { colors } } = context();
+    button.textContent = t("添加到聊天", "Add to chat");
+    button.style.backgroundColor = colors.surface1;
+    button.style.color = colors.foreground;
+    button.style.borderColor = colors.border;
+    document.body.append(button);
+    const rect = selected.range.getBoundingClientRect();
+    const left = rect.left + (rect.width - button.offsetWidth) / 2;
+    const top = rect.top - button.offsetHeight - 6;
+    button.style.left = `${Math.max(6, Math.min(left, innerWidth - button.offsetWidth - 6))}px`;
+    button.style.top = `${top >= 6 ? top : Math.min(rect.bottom + 6, innerHeight - button.offsetHeight - 6)}px`;
+  }
+
+  button.onmousedown = event => event.preventDefault();
+  button.onclick = () => {
+    const selected = selectedText();
+    const input = root.querySelector<HTMLTextAreaElement>(editorSelector);
+    hide();
+    if (!selected || !input || input.disabled || input.readOnly || owner() !== agentId) return;
+    const quote = selected.text.replace(/\r\n?/gu, "\n").replace(/^/gmu, "> ");
+    const draft = input.value ? `${input.value}\n\n${quote}\n\n` : `${quote}\n\n`;
+    selected.selection.removeAllRanges();
+    const { composer } = context();
+    composer.setPrompt(draft);
+    void composer.focus({ selection: { start: draft.length, end: draft.length } });
+  };
+  document.addEventListener("mouseup", event => {
+    if (event.button === 0 && event.target !== button) show();
+  }, { signal });
+  document.addEventListener("keyup", event => {
+    if (event.key === "Escape") hide();
+    else if (event.shiftKey || event.key === "Shift") show();
+  }, { signal });
+  document.addEventListener("selectionchange", () => {
+    if (button.isConnected && !selectedText()) hide();
+  }, { signal });
+  window.addEventListener("scroll", hide, { capture: true, signal });
+  window.addEventListener("resize", hide, { signal });
+  signal.addEventListener("abort", hide);
+}
+
 export function bindComposer(marker: unknown, context: () => ComposerContext): (() => void) | undefined {
   if (!(marker instanceof HTMLElement)) return;
   const container = marker.closest<HTMLElement>(rootSelector);
@@ -400,6 +468,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext): (
   const owner = () => root.closest('[data-testid^="workspace-pane-"]')
     ?.querySelector('[data-testid^="workspace-tab-agent_"][aria-selected="true"]')
     ?.getAttribute("data-testid")?.slice("workspace-tab-agent_".length);
+  bindChatSelection(root, context, owner, signal);
   const nativePopover = () => document.querySelector<HTMLElement>(nativePopoverSelector);
   let cachedMount: NativeMount | null = null;
   const nativeMount = (): NativeMount | null => {

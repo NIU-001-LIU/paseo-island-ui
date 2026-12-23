@@ -1,4 +1,18 @@
 export const styles = `
+.island-add-to-chat {
+  position: fixed;
+  z-index: 10000;
+  padding: 7px 11px;
+  border: 1px solid;
+  border-radius: 9px;
+  box-shadow: 0 4px 16px #0002;
+  font: 500 13px/18px system-ui, sans-serif;
+  cursor: pointer;
+  user-select: none;
+}
+.island-add-to-chat::before { content: "＋"; margin-right: 5px; }
+.island-add-to-chat:hover { box-shadow: 0 4px 18px #0003, inset 0 0 0 30px #8882; }
+
 html[data-island-paseo-standalone-theme] [data-testid="wide-shell"] {
   --island-paseo-gap: 8px;
   --island-paseo-radius: 14px;
