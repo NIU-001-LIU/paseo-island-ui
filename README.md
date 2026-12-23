@@ -1,0 +1,116 @@
+# Paseo Island UI
+
+**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Agent messages](#agent-messages) · [Data and permissions](#data-and-permissions)
+
+Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It separates the workspace list, chat and tools into distinct panels. You can check subscription limits and send a task to another Agent without leaving the conversation.
+
+![Dark theme concept showing a workspace list, a chat with the Agent picker open, two usage rings and a file panel](assets/paseo-island-ui.png)
+
+*Design concept with sample data. The installed interface follows your Paseo version, theme and window size.*
+
+## Quick start
+
+**Requirements** · Paseo 0.22.1 or later, Git on the host, and plugins enabled under **Settings → Plugins**. Tested with Paseo Desktop 0.22.1 on Windows. macOS and Linux desktop layouts are unverified.
+
+> [!IMPORTANT]
+> **Automatic Agent titles are on by default for the host.** After a new Agent's first successful turn, Island sends excerpts to the model selected for metadata generation. This can use additional quota. To opt out, turn off **Settings → [your host] → Workspaces → Metadata generation → Generate Agent titles** before starting a new conversation. [See exactly what is sent](#automatic-titles).
+
+1. In **Settings → Plugins**, paste the following into **Plugin source** and choose **Install plugin**.
+
+   ```text
+   git:NIU-001-LIU/paseo-island-ui
+   ```
+
+2. Review the plugin and approve it in Desktop if prompted.
+3. Open **Settings → Appearance → Theme** and select **Island Frosted Glass** in **System**, **Light** or **Dark** mode. Home and Search should appear at the top of the left rail.
+
+<details>
+<summary>Install from the command line instead</summary>
+
+Run these commands on the host running Paseo. The second command should report `running`.
+
+```sh
+paseo plugin add git:NIU-001-LIU/paseo-island-ui
+paseo plugin ls island-paseo
+```
+
+The GitHub repository is `paseo-island-ui`. The [plugin manifest](paseo-plugin.json) keeps the existing runtime ID `island-paseo`. Use that ID for CLI commands and keep the default ID when installing.
+
+</details>
+
+## Using the workspace
+
+| Task | Where to find it |
+| --- | --- |
+| Get back to work | Select **Home** to return from Settings or reopen the recent workspace. **Search** sits directly below it. |
+| Make more room for chat | Collapse the workspace list beside **New workspace**. Use the expand icon below Search to bring it back. |
+| Adjust the theme | Open **Settings → Plugins** and choose **Island Colors** in the plugin settings. Set separate light and dark colors for the window, sidebar, chat and right panel. |
+| Check a subscription | Hover over a ring above Settings to see the account's quotas and reset times. Click to open Paseo's Usage dialog. |
+
+Each ring shows the remaining percentage for the first pinned quota in that account. Without a pin, it follows Paseo's first quota. A dashed ring means the percentage is unavailable. History loading, scrolling and work steps follow Paseo's native behavior.
+
+## Agent messages
+
+Suppose you are working in **Atlas** and want a second Agent to review a change.
+
+1. In an existing Agent's composer, type `@atlas review`. Files appear first, followed by Agents grouped by the current workspace, the rest of the current project and other projects.
+2. Choose **Code review** and check the destination below the composer, for example **Atlas › Search filters › Code review**. Matching names include a short ID.
+3. Add `Check the date filter for timezone bugs.` and send. Island removes the mention and sends just the text to that Agent. If the recipient is busy, Paseo queues the message.
+
+**One recipient, same host, text only.** Search can combine a project, workspace, Agent name, provider, model or ID. Selecting a result establishes the destination. Typing a name by hand does not. When Paseo supplies an incoming Agent message with sender details, click the sender bubble to read the full message.
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Move between files and Agents |
+| Enter / Tab | Select the highlighted result |
+| Esc | Close the entire picker |
+| Backspace / Delete | Remove the selected mention in one edit |
+| Shift + Enter | Insert a line break |
+
+## Data and permissions
+
+Paseo plugins run with the host user's permissions. Review the [client entry point](index.client.tsx) and [host entry point](index.server.ts) before installing on a shared host.
+
+### Automatic titles
+
+Island reads the host's metadata instructions and model selection. A hidden Agent receives up to 1,600 characters from the initial question and 800 from the final reply of the first turn. Island excludes reasoning and tool records from that prompt. In automatic mode, another available model may be tried if the first attempt fails.
+
+The plugin requests a 6–15 character title, using Simplified Chinese by default. It archives the helper after each attempt and checks the title again before calling `paseo agent update`. The host must have `paseo` on its PATH. Existing conversations, manually named Agents and workspace titles are left alone.
+
+### Other data
+
+- **Usage** reads Paseo's cached reports. Island makes no separate quota requests to providers.
+- **Direct messages** go through Paseo to the selected Agent. The recipient's model may process the text.
+- **Colors and diagnostics** stay in local app storage. Sidebar diagnostics are off by default. If enabled, Island keeps up to 20 recent lag reports. Review exported JSON before sharing it.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The layout looks unchanged | Check that the plugin is running and approved, then select an Island theme. Changing themes affects the layout. The title setting is separate. |
+| An account or quota is missing | Check which accounts are enabled in Paseo Usage. Pin the quota you want the ring to show. |
+| Delivery was not confirmed | Island keeps the draft. Check the destination conversation before retrying to avoid sending the same message twice. |
+| A new title did not appear | Check the host's title switch, metadata model and CLI availability. Inspect `paseo plugin logs island-paseo`. |
+
+The layout and usage rings rely on Desktop UI details that can change between releases. When reporting a problem, include the Paseo version, operating system, theme and steps to reproduce it. Remove private conversation and account details from screenshots.
+
+## Updates and removal
+
+For a Git installation, check for updates and review them before applying.
+
+```sh
+paseo plugin update --check island-paseo
+paseo plugin update island-paseo
+```
+
+To remove Island, first select a built-in theme, then run `paseo plugin remove island-paseo`. Removing the plugin does not revert titles already written to Paseo.
+
+## Development
+
+The [client](client/) handles layout, navigation, Usage and messaging. The [host](server/titles.ts) handles title generation. Use Paseo's theme colors, font sizes and native controls when extending the UI.
+
+Run the [tests](tests/) with a recent Node.js version that supports TypeScript type stripping. The tests use sample data and do not call a model.
+
+```sh
+node --test tests/agents.test.mjs tests/titles.test.mjs
+```

@@ -1,0 +1,6 @@
+{
+  "id": "island-paseo",
+  "name": "Paseo Island UI",
+  "description": "A panel layout for Paseo Desktop with customizable themes, usage rings, direct Agent messages and automatic Agent titles.",
+  "requirements": { "paseo": ">=0.22.1" }
+}
