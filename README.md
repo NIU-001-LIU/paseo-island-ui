@@ -75,6 +75,8 @@ Suppose you are working in **Atlas** and want a second Agent to review a change.
 
 When you send with `@`, Paseo identifies the current Agent as the sender. The header shows the provider icon, Agent name, workspace, project, send icon and chevron. Click it to expand the Markdown message to the full chat width. Click again to collapse.
 
+When another Agent finishes a task and the notification includes a reply, a green check marks the bubble. Expand it to read the reply. If Paseo shortened the text, a note points you to the sender’s chat for the full response. Errors, permission requests and notifications without a reply keep Paseo’s native controls.
+
 Bubbles use the sender’s current name in Paseo or the name recorded in the message. When names, workspaces and projects match, a short ID distinguishes the senders. If neither name is available, the bubble displays `Agent #` followed by a short ID.
 
 Select text in chat, including an expanded Agent message, and click **Add to chat**. Island appends a Markdown quote to the draft in that pane and leaves it ready for you to send. Press Esc to dismiss the button.
