@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPath, groupAgents, loadAgents, senderName, subscribeSenders, watchAgentTitles } from "../client/agents.ts";
+import { agentPath, groupAgents, loadAgents, senderAgent, senderName, subscribeSenders, watchAgentTitles } from "../client/agents.ts";
+
+const bubbleLabel = (api, sender) => senderName(senderAgent(api, sender.id), sender);
 
 test("group by IDs, search across levels and distinguish same-name agents", async () => {
   const entries = [
@@ -27,8 +29,8 @@ test("group by IDs, search across levels and distinguish same-name agents", asyn
   assert.equal(agentPath(groups[0].agents[0]), "XDB › 接口 › 审查 #second");
   const matches = groupAgents(directory.agents, "self", "xdb 数据库 审查 gpt third");
   assert.deepEqual(matches.flatMap(g => g.agents.map(a => a.id)), ["third"]);
-  assert.equal(senderName(api, { id: "second" }), "审查 · 接口 #second");
-  assert.equal(senderName(api, { id: "third" }), "审查 · 数据库 #third");
+  assert.equal(bubbleLabel(api, { id: "second" }), "审查 · 接口 #second");
+  assert.equal(bubbleLabel(api, { id: "third" }), "审查 · 数据库 #third");
 });
 
 test("bubbles share the picker directory and follow generated titles and renames", async () => {
@@ -49,16 +51,16 @@ test("bubbles share the picker directory and follow generated titles and renames
   };
   watchAgentTitles(api);
   const labels = [];
-  const stop = subscribeSenders(api, () => labels.push(senderName(api, sender)));
+  const stop = subscribeSenders(api, () => labels.push(bubbleLabel(api, sender)));
   const stopOther = subscribeSenders(api, () => {});
   await loadAgents(api).pending;
   notify({ kind: "upsert", agent });
   assert.equal(requests, 1);
-  assert.equal(senderName(api, { id: sender.id }), "#abcdef1");
+  assert.equal(bubbleLabel(api, { id: sender.id }), "#abcdef1");
   agent.title = "前端开发";
   notify({ kind: "upsert", agent });
   await loadAgents(api).pending;
-  assert.equal(senderName(api, { id: agent.id }), "前端开发 · web");
+  assert.equal(bubbleLabel(api, { id: agent.id }), "前端开发 · web");
   agent.title = "页面设计";
   notify({ kind: "upsert", agent });
   await loadAgents(api).pending;
@@ -70,6 +72,28 @@ test("bubbles share the picker directory and follow generated titles and renames
   agent.title = "不再监听";
   notify({ kind: "upsert", agent });
   assert.equal(requests, 3);
+});
+
+test("a provider switch updates the bubble icon without a rename", async () => {
+  let notify;
+  const agent = { id: "web", title: "前端开发", provider: "codex", cwd: "/web" };
+  const api = {
+    agents: {
+      subscribe: fn => { notify = fn; },
+      list: async () => ({ entries: [{ agent }], pageInfo: {} }),
+    },
+    workspaces: { list: async () => ({ entries: [], pageInfo: {} }) },
+  };
+  watchAgentTitles(api);
+  const providers = [];
+  const stop = subscribeSenders(api, () => providers.push(senderAgent(api, agent.id)?.provider));
+  await loadAgents(api).pending;
+  agent.provider = "antigravity";
+  notify({ kind: "upsert", agent });
+  await loadAgents(api).pending;
+  assert.deepEqual(providers, ["codex", "antigravity"]);
+  assert.equal(senderAgent(api, "unknown"), undefined);
+  stop();
 });
 
 test("refresh mentions on rename without reloading the directory for every update", async () => {

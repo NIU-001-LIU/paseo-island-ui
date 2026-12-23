@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
-import { Pressable, Text } from "react-native";
-import { Icon, Markdown, Modal } from "@getpaseo/plugin/client/ui";
+import { Pressable, Text, View } from "react-native";
+import { Icon, Markdown, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { z } from "zod";
-import { senderName, subscribeSenders } from "./agents";
+import { senderAgent, senderName, subscribeSenders } from "./agents";
 
 const kind = "island-agent-message";
 const message = z.object({
@@ -20,31 +20,36 @@ export function installAgentMessages(client: PluginClientContext) {
     const { sender, text } = item.data;
     const [open, setOpen] = useState(false);
     const local = !sender.serverId || sender.serverId === host.id;
-    const source = useSyncExternalStore(local ? subscribe : skip,
-      () => senderName(local ? client.paseo : undefined, sender));
-    const zh = /^zh(?:-|$)/i.test(client.i18n.locale);
-    const label = zh ? `来自 ${source}` : `From ${source}`;
+    const agent = useSyncExternalStore(local ? subscribe : skip,
+      () => local ? senderAgent(client.paseo, sender.id) : undefined);
+    const label = senderName(agent, sender);
     const colors: typeof theme.colors & { surface3?: string } = theme.colors;
 
-    return <>
+    return <View style={{
+      alignSelf: "flex-end", maxWidth: "90%", minWidth: 0,
+      borderRadius: 16, borderTopRightRadius: 2, backgroundColor: colors.surface3 ?? colors.surface2,
+    }}>
       <Pressable testID="island-agent-message-bubble" accessibilityRole="button"
-        accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}
+        accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
         style={({ pressed }) => ({
-          alignSelf: "flex-end", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8,
-          paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 2,
-          backgroundColor: colors.surface3 ?? colors.surface2, opacity: pressed ? 0.85 : 1,
+          flexDirection: "row", alignItems: "center", gap: 8,
+          paddingHorizontal: 16, paddingVertical: 12, opacity: pressed ? 0.75 : 1,
         })}>
-        <Icon name="MessageSquare" size={14} color={colors.foregroundMuted} />
+        {agent?.provider
+          ? <ProviderIcon provider={agent.provider} size={16} color={colors.foregroundMuted} />
+          : <Icon name="Bot" size={16} color={colors.foregroundMuted} />}
         <Text numberOfLines={1} style={{
-          minWidth: 0, flexShrink: 1, color: colors.foreground,
+          minWidth: 0, flexShrink: 1, flexGrow: 1, color: colors.foreground,
           ...(theme.fontSize ? { fontSize: theme.fontSize.content ?? theme.fontSize.base } : null),
         }}>{label}</Text>
-        <Icon name="ChevronDown" size={14} color={colors.foregroundMuted} />
+        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={colors.foregroundMuted} />
       </Pressable>
-      {open ? <Modal title={label} open={open} onOpenChange={setOpen}>
-        <Modal.Content><Markdown>{text}</Markdown></Modal.Content>
-      </Modal> : null}
-    </>;
+      {open ? <View testID="island-agent-message-body" style={{
+        maxWidth: 760, minWidth: 0, paddingHorizontal: 16, paddingBottom: 12,
+      }}>
+        <Markdown>{text}</Markdown>
+      </View> : null}
+    </View>;
   }
 
   const stopRenderer = client.addTimelineRenderer({ kind, version: 1, schema: message, Component: AgentMessage });

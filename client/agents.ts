@@ -58,14 +58,23 @@ async function listAgents(paseo: AgentClient) {
     if (names.has(name)) duplicates.add(name);
     names.add(name);
     return {
-      id, label, title: name, provider, model, workspaceId, workspace, projectId: ws?.projectId, project,
+      id, label, title: name, senderLabel: label, provider, model, workspaceId, workspace, projectId: ws?.projectId, project,
       updated: Date.parse(updatedAt) || 0,
       search: [project, workspace, name, provider, model, id].join(" ").toLocaleLowerCase(),
       shortId: "",
     };
   });
+  const counts = new Map<string, number>();
   for (const agent of agents) {
-    if (duplicates.has(agent.title)) agent.shortId = `#${agent.id.slice(0, 7)}`;
+    if (!duplicates.has(agent.title)) continue;
+    agent.shortId = `#${agent.id.slice(0, 7)}`;
+    agent.senderLabel = [agent.title, agent.workspace].filter(Boolean).join(" · ");
+    counts.set(agent.senderLabel, (counts.get(agent.senderLabel) ?? 0) + 1);
+  }
+  for (const agent of agents) {
+    if (agent.shortId && (!agent.workspace || counts.get(agent.senderLabel)! > 1)) {
+      agent.senderLabel += ` ${agent.shortId}`;
+    }
   }
   return agents.sort((a, b) => b.updated - a.updated ||
     a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }) || a.id.localeCompare(b.id));
@@ -84,9 +93,9 @@ export function watchAgentTitles(paseo: AgentClient) {
   return paseo.agents.subscribe(update => {
     const directory = directories.get(paseo);
     if (!directory || !directory.expires || update.kind !== "upsert" || update.agent.background) return;
-    const { id, title, archivedAt } = update.agent;
+    const { id, title, provider, archivedAt } = update.agent;
     const agent = directory.byId.get(id);
-    if (archivedAt ? !agent : agent?.label === agentTitle(id, title)) return;
+    if (archivedAt ? !agent : agent?.label === agentTitle(id, title) && agent.provider === provider) return;
     directory.expires = 0;
     if (directory.listeners.size) loadAgents(paseo).pending?.catch(() => {});
   });
@@ -122,15 +131,12 @@ export function subscribeSenders(paseo: AgentClient, notify: () => void) {
   return () => { directory.listeners.delete(notify); };
 }
 
-export function senderName(paseo: AgentClient | undefined, sender: { id: string; title?: string | null }) {
-  const directory = paseo && directories.get(paseo);
-  const agent = directory?.byId.get(sender.id);
-  const name = agent?.label || agentTitle(sender.id, sender.title) || `#${sender.id.slice(0, 7)}`;
-  if (!agent?.shortId) return name;
-  const ambiguous = !agent.workspace || directory?.agents.some(other =>
-    other.id !== agent.id && other.title === agent.title && other.workspace === agent.workspace);
-  const label = [name, agent.workspace].filter(Boolean).join(" · ");
-  return ambiguous ? `${label} ${agent.shortId}` : label;
+export function senderAgent(paseo: AgentClient, id: string) {
+  return directories.get(paseo)?.byId.get(id);
+}
+
+export function senderName(agent: Agent | undefined, sender: { id: string; title?: string | null }) {
+  return agent?.senderLabel || agentTitle(sender.id, sender.title) || `#${sender.id.slice(0, 7)}`;
 }
 
 // ========== 3. Keep recent activity order within each scope ==========
