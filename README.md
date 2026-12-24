@@ -8,6 +8,8 @@ Paseo Island UI is a community plugin for [Paseo Desktop](https://paseo.sh/). It
 
 *Design concept with sample data. The installed interface follows your Paseo version, theme and window size.*
 
+Island follows Paseo’s interface language, font choices and text sizes. The interface and plugin description support English, Arabic, Brazilian Portuguese, French, Japanese, Korean, Russian, Simplified Chinese and Spanish.
+
 ## Features
 
 | Feature | What you can do |
@@ -99,7 +101,7 @@ Paseo plugins run with the host user's permissions. Review the [client entry poi
 
 Island reads the host's metadata instructions and model selection. A hidden Agent receives up to 1,600 characters from the initial question and 800 from the final reply of the first turn. Island excludes reasoning and tool records from that prompt. In automatic mode, another available model may be tried if the first attempt fails.
 
-The plugin requests a 6–15 character title, using Simplified Chinese by default. It archives the helper after each attempt and checks the title again before calling `paseo agent update`. The host must have `paseo` on its PATH. Existing conversations, manually named Agents and workspace titles are left alone.
+Island asks the model to use the language of the user's first question. Your metadata instructions take priority for language and style. Titles must fit on one line and contain 3–60 characters. It archives the helper after each attempt and checks the title again before calling `paseo agent update`. The host must have `paseo` on its PATH. Existing conversations, manually named Agents and workspace titles are left alone.
 
 ### Other data
 

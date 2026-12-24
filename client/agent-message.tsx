@@ -1,9 +1,10 @@
 import { useState, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Icon, Markdown, ProviderIcon } from "@getpaseo/plugin/client/ui";
-import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useTranslation, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { senderAgent, senderName, subscribeSenders } from "../shared/agents";
+import { messages } from "./i18n";
 import { finishedReply } from "./agent-reply";
 
 const kind = "island-agent-message";
@@ -15,11 +16,11 @@ const message = z.object({
 });
 
 export function installAgentMessages(client: PluginClientContext) {
-  const zh = /^zh(?:-|$)/iu.test(client.i18n.locale);
   const subscribe = (notify: () => void) => subscribeSenders(client.paseo, notify);
   const skip = () => () => {};
 
   function AgentMessage({ item, theme, host }: PluginTimelineItemProps<z.infer<typeof message>>) {
+    const { t } = useTranslation(messages);
     const { sender, text, event, truncated } = item.data;
     const finished = event === "finished";
     const [open, setOpen] = useState(false);
@@ -35,7 +36,7 @@ export function installAgentMessages(client: PluginClientContext) {
       borderRadius: 16, borderTopRightRadius: 2, backgroundColor: colors.surface3 ?? colors.surface2,
     }}>
       <Pressable testID="island-agent-message-bubble" accessibilityRole="button"
-        accessibilityLabel={[label, path, finished && (zh ? "已完成" : "Completed")].filter(Boolean).join(" · ")}
+        accessibilityLabel={[label, path, finished && t("completed")].filter(Boolean).join(" · ")}
         accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center", gap: 8,
@@ -51,7 +52,7 @@ export function installAgentMessages(client: PluginClientContext) {
           ...(theme.fontSize ? { fontSize: theme.fontSize.content ?? theme.fontSize.base } : null),
         }}>{label}</Text>
         {path ? <Text numberOfLines={1} style={{
-          minWidth: 0, flexShrink: 2, fontSize: 12, color: colors.foregroundMuted,
+          minWidth: 0, flexShrink: 2, fontSize: theme.fontSize?.sm, color: colors.foregroundMuted,
         }}>{path}</Text> : null}
         <View style={{ marginLeft: "auto" }}>
           {finished
@@ -64,8 +65,8 @@ export function installAgentMessages(client: PluginClientContext) {
         minWidth: 0, paddingHorizontal: 16, paddingBottom: 12,
       }}>
         <Markdown>{text}</Markdown>
-        {truncated ? <Text style={{ marginTop: 8, color: colors.foregroundMuted, fontSize: 12 }}>
-          {zh ? "Paseo 已截断通知，请到来源会话查看完整回复。" : "Paseo shortened this notification. Open the sender’s chat for the full reply."}
+        {truncated ? <Text style={{ marginTop: 8, color: colors.foregroundMuted, fontSize: theme.fontSize?.sm }}>
+          {t("truncated")}
         </Text> : null}
       </View> : null}
     </View>;

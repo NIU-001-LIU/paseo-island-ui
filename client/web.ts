@@ -4,6 +4,7 @@ import type {
   PluginClientContext, PluginComposer,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
+import { translator, type Translate } from "./i18n";
 import { styles } from "./styles";
 import { bindUsage, type UsagePreferences } from "./usage";
 import { bindNavigation } from "./navigation";
@@ -32,7 +33,7 @@ export function isDesktop() {
   return typeof window !== "undefined" && "paseoDesktop" in window;
 }
 
-function appPreferences(): { theme?: string; pluginThemeId?: string; sendShortcut?: string; usage?: UsagePreferences } {
+function appPreferences(): { uiBaseFontSize?: number; theme?: string; pluginThemeId?: string; sendShortcut?: string; usage?: UsagePreferences } {
   try {
     return JSON.parse(localStorage.getItem("@paseo:app-settings") ?? "{}") ?? {};
   } catch {
@@ -71,7 +72,7 @@ const layoutAnchors = [
 ].map((id) => `[data-testid="${id}"]`).concat(editorSelector).join(",");
 const layoutSlots = `${layoutShell}, ${layoutWorkspace}, ${layoutExplorer}, ${rootSelector}`;
 
-function watchIslandLayout(zh: boolean) {
+function watchIslandLayout(t: Translate, locale: string) {
   let tags = new Map<Element, string>();
   let frame = 0;
   let usage: ReturnType<typeof bindUsage>;
@@ -188,7 +189,7 @@ function watchIslandLayout(zh: boolean) {
     const slot = sidebar?.closest('[data-testid="leading-region-slot"]');
     if (navigation?.rail !== rail) {
       navigation?.stop();
-      navigation = rail && sidebar ? bindNavigation(rail, sidebar, zh) : undefined;
+      navigation = rail && sidebar ? bindNavigation(rail, sidebar, t) : undefined;
     }
     if (slot && sidebar && !next.has(sidebar) && (settingsPage || collapsed)) {
       mark(slot, settingsPage ? "rail-slot in-settings" : "rail-slot collapsed");
@@ -202,7 +203,7 @@ function watchIslandLayout(zh: boolean) {
     if (usage?.trigger !== trigger || usage?.settings !== settings) {
       usage?.stop();
       usage = trigger && settings && trigger.closest('[data-testid="sidebar-footer"]')?.contains(settings)
-        ? bindUsage(trigger, settings, zh) : undefined;
+        ? bindUsage(trigger, settings, t, locale) : undefined;
       usage?.update(preferences);
     }
   }
@@ -242,6 +243,7 @@ function watchIslandLayout(zh: boolean) {
 export function installAppearance(client: PluginClientContext, refreshSettings: () => void) {
   const root = document.documentElement;
   const media = matchMedia("(prefers-color-scheme: dark)");
+  const t = translator(client);
   const names = ["auto", ...modes] as const;
   const registered = new Map<string, { key: string; remove: () => unknown }>();
   const sheet = document.createElement("style");
@@ -254,15 +256,16 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
   const autoMode = (): Mode => media.matches ? "dark" : "light";
 
   function register() {
-    const zh = /^zh(?:-|$)/iu.test(client.i18n.locale);
-    lastLanguage = client.i18n.locale;
+    if (lastLanguage !== client.i18n.locale) {
+      lastLanguage = client.i18n.locale;
+      layout?.stop();
+      layout = undefined;
+    }
     for (const id of names) {
       const mode = id === "auto" ? autoMode() : id;
       const { frame } = palettes[mode];
       const light = mode === "light";
-      const name = zh
-        ? `Island 毛玻璃 · ${id === "auto" ? "跟随系统" : light ? "浅色" : "深色"}`
-        : `Island Frosted Glass · ${id === "auto" ? "System" : light ? "Light" : "Dark"}`;
+      const name = [t("theme"), t(id)].join(" · ");
       const key = JSON.stringify([mode, name, frame]);
       if (registered.get(id)?.key === key) continue;
       registered.get(id)?.remove();
@@ -286,9 +289,12 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
     const mode = installedTheme === "auto" ? autoMode() : installedTheme;
     const active = prefs.theme === "plugin" && (mode === "light" || mode === "dark");
     const colors = active ? palettes[mode] : null;
-    const key = JSON.stringify([mode, colors, prefs.usage]);
+    const base = prefs.uiBaseFontSize ?? 14;
+    const key = JSON.stringify([mode, colors, prefs.usage, base, lastLanguage]);
     if (key === lastStyle) return;
     lastStyle = key;
+    root.style.setProperty("--island-ui-size", base + "px");
+    root.style.setProperty("--island-ui-small", Math.round(base * 12 / 14) + "px");
     if (!active || !colors) {
       layout?.stop();
       layout = undefined;
@@ -296,7 +302,7 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
       return;
     }
     root.setAttribute("data-island-paseo-standalone-theme", mode);
-    layout ??= watchIslandLayout(/^zh(?:-|$)/iu.test(client.i18n.locale));
+    layout ??= watchIslandLayout(t, lastLanguage);
     layout.update(prefs.usage ?? {});
     const light = mode === "light";
     root.style.setProperty("--island-paseo-accent", accent[mode]);
@@ -345,6 +351,8 @@ export function installAppearance(client: PluginClientContext, refreshSettings: 
     for (const key of [...surfaceKeys, "accent", "input", "shadow", "input-shadow", "settings-selection"]) {
       root.style.removeProperty(`--island-paseo-${key}`);
     }
+    root.style.removeProperty("--island-ui-size");
+    root.style.removeProperty("--island-ui-small");
     sheet.remove();
   };
 }
@@ -356,7 +364,8 @@ type ComposerContext = {
   serverId: string;
   setProviders: (providers: string[]) => void;
   theme: PluginTheme;
-  t: (zh: string, en: string) => string;
+  t: Translate;
+  locale: string;
 };
 type NativeMount = { popover: HTMLElement; host: HTMLElement; scroller: HTMLElement | null; inverted: boolean };
 const bindings = new WeakSet<HTMLElement>();
@@ -423,7 +432,7 @@ function bindChatSelection(root: HTMLElement, context: () => ComposerContext, ow
     agentId = owner();
     if (!agentId) return;
     const { t, theme: { colors } } = context();
-    button.textContent = t("添加到聊天", "Add to chat");
+    button.textContent = t("addToChat");
     button.style.backgroundColor = colors.surface1;
     button.style.color = colors.foreground;
     button.style.borderColor = colors.border;
@@ -442,7 +451,7 @@ function bindChatSelection(root: HTMLElement, context: () => ComposerContext, ow
     hide();
     if (!selected || !input || input.disabled || input.readOnly || !agentId || owner() !== agentId) return;
     const { composer, serverId, t } = context();
-    const item = quoteReference(selected.text, serverId, agentId, t("引用", "Quote"));
+    const item = quoteReference(selected.text, serverId, agentId, t("quote"));
     composer.addAttachment({ sourceId, item });
     selected.selection.removeAllRanges();
     void composer.focus();
@@ -530,7 +539,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
   let index = 0;
   let activeRow: HTMLElement | null = null;
   let userNavigated = false;
-  let error = "";
+  let loadFailed = false;
   let frame = 0;
   let watchingLoad = false;
   let stopDirectory: (() => void) | undefined;
@@ -689,7 +698,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     mentions = moveMentions(mentions, input.value, draft, caret);
     mentions.push({ itemId: item.id, token, start, addedSpace });
     mentions.sort((a, b) => a.start - b.start);
-    error = "";
+    loadFailed = false;
     closeList();
     composer.addAttachment({ sourceId, item });
     composer.setPrompt(draft);
@@ -774,16 +783,16 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
         (!popoverOpen && document.activeElement !== input && !section.contains(document.activeElement))) {
       return closeList();
     }
-    const { t, paseo } = context();
+    const { t, locale, paseo } = context();
     popoverObserver.observe(document.body, { childList: true, subtree: true });
     const { agents, pending } = loadAgents(paseo);
     stopDirectory ??= subscribeSenders(paseo, scheduleRender);
     if (!watchingLoad && pending) {
       watchingLoad = true;
       pending.then(() => {
-        error = "";
+        loadFailed = false;
       }).catch(() => {
-        error = t("无法读取本机 Agent 列表。", "Could not load agents on this host.");
+        loadFailed = true;
       }).finally(() => {
         watchingLoad = false;
         if (!signal.aborted) scheduleRender();
@@ -791,11 +800,11 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     }
     const ids = new Set(mentions.map(m => m.itemId));
     const groups = groupAgents(ids.size ? agents.filter(agent => !ids.has(`mention:${agent.id}`)) : agents, active, query);
-    if (!groups.length && !error && !pending) {
+    if (!groups.length && !loadFailed && !pending) {
       return closeList();
     }
     // Avoid flashing a standalone popup before Paseo commits its native popover on the next frame.
-    if (!popoverOpen && !error) {
+    if (!popoverOpen && !loadFailed) {
       const hasSpace = /\s/u.test(query);
       if (!groups.length) return;
       if (!hasSpace && !standaloneReady) {
@@ -817,10 +826,11 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     const host = mount?.host ?? section;
     const hostChanged = host !== keyboardHost;
     applyTheme(section);
-    section.setAttribute("aria-label", t("引用 Agent", "Reference an Agent"));
-    const rowsKey = JSON.stringify([active, query, ...ids, error, Boolean(pending) && !groups.length]);
+    const rowsKey = JSON.stringify([locale, active, query, ...ids, loadFailed, Boolean(pending) && !groups.length]);
     const rowsChanged = agents !== lastAgents || rowsKey !== lastRowsKey;
     if (rowsChanged) {
+      section.setAttribute("aria-label", t("picker"));
+      section.dir = locale === "ar" ? "rtl" : "ltr";
       if (agents !== lastAgents) {
         lastAgents = agents;
         const providers = [...new Set(agents.map(agent => agent.provider).filter(Boolean))];
@@ -829,18 +839,18 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
       lastRowsKey = rowsKey;
       agentButtons = [];
       section.replaceChildren();
-      if (error || (!groups.length && pending)) {
+      if (loadFailed || (!groups.length && pending)) {
         const heading = document.createElement("p");
-        heading.className = error ? "island-agent-heading island-agent-error" : "island-agent-heading";
-        heading.textContent = error || t("正在加载 Agent…", "Loading agents…");
+        heading.className = loadFailed ? "island-agent-heading island-agent-error" : "island-agent-heading";
+        heading.textContent = t(loadFailed ? "loadError" : "loading");
         section.append(heading);
       }
       for (const group of groups) {
         const heading = document.createElement("p");
         heading.className = "island-agent-heading";
-        const scope = group.scope === "workspace" ? t("当前工作区", "Current workspace")
-          : group.scope === "project" ? t("当前项目", "Current project") : "";
-        heading.textContent = [scope, group.project].filter(Boolean).join(" · ") || t("其他 Agent", "Other agents");
+        const scope = group.scope === "workspace" ? t("currentWorkspace")
+          : group.scope === "project" ? t("currentProject") : "";
+        heading.textContent = [scope, group.project].filter(Boolean).join(" · ") || t("otherAgents");
         section.append(heading);
         for (const agent of group.agents) {
           const button = document.createElement("button");
@@ -1022,7 +1032,7 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
         }
       }
     }
-    error = "";
+    loadFailed = false;
     index = 0;
     userNavigated = false;
     selectRow(null);
@@ -1055,5 +1065,12 @@ export function bindComposer(marker: unknown, context: () => ComposerContext) {
     controller.abort();
     bindings.delete(root);
   }
-  return Object.assign(dispose, { sync });
+  function refreshStyle() {
+    if (mirror.isConnected) {
+      renderMention();
+      layoutMention();
+    }
+    if (section.isConnected) scheduleRender();
+  }
+  return Object.assign(dispose, { sync, refreshStyle });
 }

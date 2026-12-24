@@ -18,7 +18,9 @@ test("manual metadata provider, automatic preference order and current model fal
 test("only accept short single-line titles", () => {
   assert.equal(provisionalTitle("\n   请  修复   滚动问题\n附件"), "请 修复 滚动问题");
   assert.equal(parseTitle("「会话列表滚动修复」"), "会话列表滚动修复");
-  for (const text of [null, "", "123", "标题：这是一个回答", "无效\n多行回复", "字".repeat(16)]) {
+  assert.equal(parseTitle("Fix workspace scrolling"), "Fix workspace scrolling");
+  assert.equal(parseTitle("ログイン修正"), "ログイン修正");
+  for (const text of [null, "", "123", "标题：这是一个回答", "无效\n多行回复", "字".repeat(61)]) {
     assert.equal(parseTitle(text), undefined);
   }
 });
@@ -37,7 +39,7 @@ test("protect manual edits and archive the hidden helper even if generation fail
     let created = 0, archived = 0, prompt;
     const api = {
       config: { get: async () => ({ config: { metadataGeneration: {
-        providers: [{ provider: "pi", model: "test" }], instructions: "使用中文",
+        providers: [{ provider: "pi", model: "test" }], instructions: mode === "ok" ? "Use French" : "",
       } } }) },
       agents: { ref: () => ({
         timeline: { refetch: async () => ({ agent: target, entries }) },
@@ -52,7 +54,7 @@ test("protect manual edits and archive the hidden helper even if generation fail
           run: async text => {
             prompt = text;
             if (mode === "failed") throw Error("test");
-            return { status: "idle", lastMessage: "会话列表滚动修复" };
+            return { status: "idle", lastMessage: mode === "ok" ? "Corriger le défilement" : "会话列表滚动修复" };
           },
           archive: async () => { archived++; },
         };
@@ -61,9 +63,11 @@ test("protect manual edits and archive the hidden helper even if generation fail
     await nameFirstTurn(api, "a", "t", async () => mode !== "disabled", async (...args) => renamed.push(args));
     assert.equal(created, ["named", "disabled", "background"].includes(mode) ? 0 : 1);
     assert.equal(archived, created);
-    assert.deepEqual(renamed, mode === "ok" ? [["a", "会话列表滚动修复", "s"]] : []);
+    assert.deepEqual(renamed, mode === "ok" ? [["a", "Corriger le défilement", "s"]] : []);
     if (created) {
-      assert.match(prompt, /使用中文/);
+      assert.match(prompt, /language of the user's first question/);
+      if (mode === "ok") assert.match(prompt, /take priority.*\nUse French/);
+      else assert.doesNotMatch(prompt, /Host metadata instructions|Use French/);
       assert.match(prompt, /已修复/);
       assert.doesNotMatch(prompt, /private/);
     }

@@ -1,18 +1,18 @@
 import { settingsRpc } from "@getpaseo/plugin";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { translator } from "./i18n";
 
 export function installTitleSetting(client: PluginClientContext) {
   const rpc = settingsRpc("agent-titles");
-  const zh = /^zh(?:-|$)/iu.test(client.i18n.locale);
-  const label = zh ? "自动生成 Agent 标题" : "Generate Agent titles";
-  const hint = zh ? "新 Agent 首轮完成后，用上方模型生成简短标题。保留手动命名。"
-    : "Use the model above after a new Agent’s first turn. Keep manually assigned titles.";
+  const t = translator(client);
+  let language: string | undefined;
   let card: HTMLElement | undefined;
   let host: string | undefined;
 
   function mount() {
     const id = location.pathname.match(/^\/settings\/hosts\/([^/]+)\/workspaces\/?$/u)?.[1];
-    if (host !== id) {
+    if (host !== id || language !== client.i18n.locale) {
+      language = client.i18n.locale;
       card?.remove();
       card = undefined;
       host = id;
@@ -31,6 +31,8 @@ export function installTitleSetting(client: PluginClientContext) {
     card = row;
     row.dataset.testid = "island-title-card";
     toggle.dataset.testid = "island-title-switch";
+    const label = t("titles");
+    const hint = t("titleHint");
     name.textContent = label;
     toggle.setAttribute("aria-label", label);
     toggle.setAttribute("aria-disabled", "true");
@@ -65,7 +67,7 @@ export function installTitleSetting(client: PluginClientContext) {
         show(!enabled, result.revision);
         description.textContent = hint;
       } catch {
-        description.textContent = zh ? "设置未保存，请重新打开此页。" : "Not saved. Reopen this page to retry.";
+        description.textContent = t("notSaved");
       }
     };
     toggle.addEventListener("click", change);
@@ -76,7 +78,7 @@ export function installTitleSetting(client: PluginClientContext) {
     });
     void load().catch(() => {
       row.style.removeProperty("display");
-      description.textContent = zh ? "无法读取 Island 标题设置。" : "Could not read Island title settings.";
+      description.textContent = t("readError");
     });
   }
 

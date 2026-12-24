@@ -6,11 +6,11 @@ export const styles = `
   border: 1px solid;
   border-radius: 9px;
   box-shadow: 0 4px 16px #0002;
-  font: 500 13px/18px system-ui, sans-serif;
+  font: 500 var(--island-ui-size)/1.4 var(--paseo-ui-font, system-ui);
   cursor: pointer;
   user-select: none;
 }
-.island-add-to-chat::before { content: "＋"; margin-right: 5px; }
+.island-add-to-chat::before { content: "＋"; margin-inline-end: 5px; }
 .island-add-to-chat:hover { box-shadow: 0 4px 18px #0003, inset 0 0 0 30px #8882; }
 
 html[data-island-paseo-standalone-theme] [data-testid="wide-shell"] {
@@ -182,7 +182,7 @@ html[data-island-paseo-standalone-theme] [data-island-layout~="sidebar"] {
     }
     &::after {
       content: attr(aria-label);
-      font: 500 var(--paseo-ui-font-size, 0.875rem) var(--paseo-ui-font, system-ui);
+      font: 500 var(--island-ui-size) var(--paseo-ui-font, system-ui);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -303,7 +303,7 @@ html[data-island-paseo-standalone-theme] [data-island-layout~="sidebar"] {
   box-shadow: 0 4px 16px rgb(0 0 0 / 4%);
   color: var(--island-paseo-settings-selection);
   background: var(--island-paseo-input);
-  font: var(--small, .75rem)/1.4 var(--paseo-ui-font, system-ui);
+  font: var(--island-ui-small)/1.4 var(--paseo-ui-font, system-ui);
   overflow-wrap: anywhere;
   -webkit-app-region: no-drag;
   /* The gap beside the hovered ring remains traversable even at slow pointer speeds. */
@@ -319,7 +319,7 @@ html[data-island-paseo-standalone-theme] [data-island-layout~="sidebar"] {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: var(--base, .875rem);
+    font-size: var(--island-ui-size);
   }
   & > div > span { flex: none; color: var(--muted, currentColor); }
   & section { margin-top: 12px; }
@@ -329,7 +329,7 @@ html[data-island-paseo-standalone-theme] [data-island-layout~="sidebar"] {
     gap: 8px;
     font-weight: 500;
   }
-  & section span { flex: none; font-weight: 400; }
+  & section span { min-width: 0; text-align: end; font-weight: 400; }
   & small { display: block; font-size: inherit; color: var(--muted, currentColor); }
 }
 html[data-island-paseo-standalone-theme="dark"] .island-usage-card {
@@ -553,6 +553,7 @@ html[data-island-picker-hidden] [data-testid="composer-autocomplete-popover"] {
   grid-row: 1;
 }
 .island-agent-section button > code {
+  font-family: inherit;
   text-align: end;
 }
 [data-island-agent-keyboard-host] :is(.island-agent-section button, [aria-label][tabindex]) {

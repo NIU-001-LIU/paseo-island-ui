@@ -1,3 +1,4 @@
+import type { Translate } from "./i18n";
 import type { UsageReportEntry } from "@getpaseo/protocol/messages";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { QueryCache } from "@tanstack/react-query";
@@ -41,14 +42,14 @@ function reportsForSidebar(cache: QueryCache, prefs: UsagePreferences) {
 // ========== 2. One remaining-quota ring per account ==========
 type Reading = { label: string; value: string; pct?: number; reset?: string | null; tone?: string; windowId?: string; balanceId?: string };
 
-function usageRows(entry: UsageReportEntry, pins: UsagePin[] | null, zh: boolean) {
+function usageRows(entry: UsageReportEntry, pins: UsagePin[] | null, t: Translate, percentFormat: Intl.NumberFormat) {
   const report = entry.report.status === "available" ? entry.report : entry.lastSuccessful?.report;
   const rows: Reading[] = [];
   function add(row: Reading, percent?: number) {
     if (percent != null && Number.isFinite(percent)) {
       const pct = Math.max(0, Math.min(100, percent));
       row.pct = pct;
-      row.value = zh ? `剩余 ${Math.round(pct)}%` : `${Math.round(pct)}% left`;
+      row.value = t("remaining", percentFormat.format(pct / 100));
     }
     rows.push(row);
   }
@@ -57,8 +58,8 @@ function usageRows(entry: UsageReportEntry, pins: UsagePin[] | null, zh: boolean
   }
   for (const { id, label, limit, used, remaining, unit, resetsAt, tone } of report?.balances ?? []) {
     let value = "—";
-    if (remaining != null) value = `${zh ? "剩余" : "Remaining"} ${remaining} ${unit}`;
-    else if (used != null) value = `${zh ? "已使用" : "Used"} ${used} ${unit}`;
+    if (remaining != null) value = t("remaining", remaining + " " + unit);
+    else if (used != null) value = t("used", used + " " + unit);
     const left = remaining ?? (limit != null && used != null ? limit - used : null);
     add({ balanceId: id, label, value, reset: resetsAt, tone }, limit && limit > 0 && left != null ? left / limit * 100 : undefined);
   }
@@ -70,9 +71,9 @@ function usageRows(entry: UsageReportEntry, pins: UsagePin[] | null, zh: boolean
     if (index > 0) rows.unshift(...rows.splice(index, 1));
     break;
   }
-  if (!rows.length) rows.push({ label: zh ? "暂无剩余比例" : "Remaining percentage unavailable", value: "" });
+  if (!rows.length) rows.push({ label: t("noPercent"), value: "" });
   if (report && entry.report.status !== "available") {
-    rows.push({ label: zh ? "上次成功更新的数据" : "Last successful reading", value: "" });
+    rows.push({ label: t("stale"), value: "" });
   }
   return rows;
 }
@@ -119,9 +120,10 @@ export function setUsageTheme(next: PluginTheme) {
   theme = next;
 }
 
-function usageHover(group: HTMLElement, zh: boolean) {
+function usageHover(group: HTMLElement, t: Translate, locale: string) {
   const card = document.createElement("div");
   card.className = "island-usage-card";
+  card.dir = locale === "ar" ? "rtl" : "ltr";
   card.setAttribute("role", "tooltip");
   card.popover = "manual";
   let timer = 0;
@@ -152,13 +154,11 @@ function usageHover(group: HTMLElement, zh: boolean) {
     active = button;
     const dark = document.documentElement.dataset.islandPaseoStandaloneTheme === "dark";
     if (theme) {
-      const { colors, fontSize } = theme;
+      const { colors } = theme;
       card.style.backgroundColor = dark ? colors.surface2 : colors.surface0;
       card.style.borderColor = colors.border;
       card.style.color = colors.foreground;
       card.style.setProperty("--muted", colors.foregroundMuted);
-      card.style.setProperty("--base", `${fontSize?.base ?? 14}px`);
-      card.style.setProperty("--small", `${fontSize?.sm ?? 12}px`);
     }
     const header = document.createElement("div");
     header.append(button.firstElementChild!.cloneNode(true), button.dataset.name ?? "");
@@ -182,10 +182,10 @@ function usageHover(group: HTMLElement, zh: boolean) {
       }
       if (reset && Number.isFinite(Date.parse(reset))) {
         const text = document.createElement("small");
-        const date = new Date(reset).toLocaleString(zh ? "zh-CN" : "en", {
+        const date = new Date(reset).toLocaleString(locale, {
           month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
         });
-        text.textContent = zh ? `${date} 重置` : `Resets ${date}`;
+        text.textContent = t("resetTime", date);
         row.append(text);
       }
       card.append(row);
@@ -206,7 +206,7 @@ function usageHover(group: HTMLElement, zh: boolean) {
 }
 
 // ========== 4. Keep the native controls and native modal ==========
-export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boolean) {
+export function bindUsage(trigger: HTMLElement, settings: HTMLElement, t: Translate, locale: string) {
   const cache = usageCache(trigger);
   if (!cache) return;
   const slot = trigger.parentElement;
@@ -214,8 +214,9 @@ export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boole
   const group = document.createElement("div");
   group.className = "island-usage";
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", zh ? "订阅剩余量" : "Remaining usage");
-  const hover = usageHover(group, zh);
+  group.setAttribute("aria-label", t("usage"));
+  const hover = usageHover(group, t, locale);
+  const percentFormat = new Intl.NumberFormat(locale, { style: "percent" });
   group.addEventListener("click", (event) => {
     hover.hide();
     if (event.target instanceof Element && event.target.closest("button")) trigger.click();
@@ -236,7 +237,7 @@ export function bindUsage(trigger: HTMLElement, settings: HTMLElement, zh: boole
     const stale = new Set(buttons.keys());
     let index = 0;
     for (const entry of reports) {
-      const rows = usageRows(entry, pins, zh);
+      const rows = usageRows(entry, pins, t, percentFormat);
       const button = buttons.get(entry.id) ?? document.createElement("button");
       updateButton(button, entry, rows, hover);
       buttons.set(entry.id, button);

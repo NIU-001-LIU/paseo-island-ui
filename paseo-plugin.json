@@ -1,8 +1,15 @@
 {
   "id": "island-paseo",
   "name": "Paseo Island UI",
-  "description": "A clean, elegant Paseo Desktop layout with quick Agent messaging and quota rings.",
+  "description": "A clean Paseo Desktop layout with Agent references and quota rings.",
   "translations": {
+    "ar": { "description": "واجهة بسيطة لتطبيق Paseo Desktop مع إشارات إلى الوكلاء وحلقات تعرض الحصة المتبقية." },
+    "es": { "description": "Una interfaz sencilla para Paseo Desktop con menciones de agentes y anillos de cuota restante." },
+    "fr": { "description": "Une interface épurée pour Paseo Desktop avec mentions d’agents et indicateurs circulaires des quotas restants." },
+    "ja": { "description": "エージェントの参照と残りの利用枠を示すリングを備えた、すっきりした Paseo Desktop のレイアウト。" },
+    "ko": { "description": "에이전트 참조와 남은 사용량을 보여 주는 원형 표시기를 갖춘 깔끔한 Paseo Desktop 레이아웃입니다." },
+    "pt-BR": { "description": "Uma interface simples para o Paseo Desktop com menções a agentes e indicadores circulares de cota restante." },
+    "ru": { "description": "Лаконичный интерфейс Paseo Desktop с упоминаниями агентов и круговыми индикаторами остатка квоты." },
     "zh-CN": { "description": "简洁 优雅 高效" }
   },
   "media": ["assets/island-desktop.png"],

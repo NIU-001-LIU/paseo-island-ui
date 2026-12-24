@@ -1,3 +1,4 @@
+import type { Translate } from "./i18n";
 // ========== 1. Navigation in the desktop rail ==========
 const icons = {
   home: "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z",
@@ -33,11 +34,11 @@ function lastWorkspace(sidebar: HTMLElement) {
   }
 }
 
-export function bindNavigation(rail: HTMLElement, sidebar: HTMLElement, zh: boolean) {
+export function bindNavigation(rail: HTMLElement, sidebar: HTMLElement, t: Translate) {
   const shell = sidebar.closest<HTMLElement>('[data-testid="wide-shell"]')!;
-  const home = railButton("home", zh ? "首页" : "Home");
-  const search = railButton("search", zh ? "搜索" : "Search");
-  const expand = railButton("expand", zh ? "展开侧栏" : "Show sidebar");
+  const home = railButton("home", t("home"));
+  const search = railButton("search", t("search"));
+  const expand = railButton("expand", t("expand"));
   rail.prepend(home, search, expand);
   const width = new ResizeObserver(() => {
     if (!sidebar.querySelector('[data-testid="left-sidebar-resize-handle"]')) return;

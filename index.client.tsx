@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import {
-  useComposer, usePaseo, type PluginClientContext, type PluginComposerItemProps,
+  useComposer, usePaseo, useTranslation, type PluginClientContext, type PluginComposerItemProps,
 } from "@getpaseo/plugin/client";
 import { ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { installAgentMessages } from "./client/agent-message";
@@ -13,26 +13,26 @@ import { sourceId } from "./shared/references";
 import {
   bindComposer, defaults, installAppearance, isDesktop, readPalettes, savePalettes, validHex, type Palettes,
 } from "./client/web";
+import { messages, translator } from "./client/i18n";
 
-const fields = [
-  ["frame", "窗口底色", "Window base"],
-  ["sidebar", "左侧栏", "Sidebar"],
-  ["chat", "中间对话区", "Conversation"],
-  ["right", "右侧面板", "Right panel"],
-] as const;
+const fields = ["frame", "sidebar", "chat", "right"] as const;
 
 export default function activate(client: PluginClientContext) {
   if (!isDesktop()) return;
-  const t = (zh: string, en: string) => /^zh(?:-|$)/iu.test(client.i18n.locale) ? zh : en;
+  const t = translator(client);
 
   function Composer({ theme, host }: PluginComposerItemProps) {
     useLayoutEffect(() => setUsageTheme(theme), [theme]);
+    const { locale } = useTranslation(messages);
     const composer = useComposer();
     const paseo = usePaseo();
     const [providers, setProviders] = useState<string[]>([]);
-    const current = useRef({ composer, paseo, serverId: host.id, theme, t, setProviders });
-    current.current = { composer, paseo, serverId: host.id, theme, t, setProviders };
+    const current = useRef({ composer, paseo, serverId: host.id, theme, t, locale, setProviders });
+    current.current = { composer, paseo, serverId: host.id, theme, t, locale, setProviders };
     const cleanup = useRef<ReturnType<typeof bindComposer>>(undefined);
+    useLayoutEffect(() => cleanup.current?.refreshStyle(), [
+      locale, theme.fontSize?.base, theme.fontSize?.content, theme.colors.accent, theme.colors.surface1,
+    ]);
     useLayoutEffect(() => cleanup.current?.sync(), [composer.attachments, composer.prompt]);
     const attach = useCallback((node: unknown) => {
       cleanup.current?.();
@@ -50,6 +50,7 @@ export default function activate(client: PluginClientContext) {
   }
 
   function Appearance() {
+    const { t } = useTranslation(messages);
     const [colors, setColors] = useState(readPalettes);
     const [revision, setRevision] = useState(0);
     const modes = ["light", "dark"] as const;
@@ -72,14 +73,14 @@ export default function activate(client: PluginClientContext) {
 
     return <>
       {modes.map((mode) => (
-        <SettingsSection key={mode} title={mode === "light" ? t("浅色", "Light") : t("深色", "Dark")}>
+        <SettingsSection key={mode} title={t(mode)}>
           <SettingsCard>
-            {fields.map(([surface, zh, en]) => (
+            {fields.map((surface) => (
               <SettingsInput
                 key={`${surface}-${revision}`}
-                label={t(zh, en)}
+                label={t(surface)}
                 initialValue={colors[mode][surface]}
-                error={validHex(colors[mode][surface]) ? null : t("请输入 #RRGGBB 格式的颜色", "Enter a #RRGGBB color")}
+                error={validHex(colors[mode][surface]) ? null : t("invalidColor")}
                 onChangeText={(value) => setColor(mode, surface, value)}
               />
             ))}
@@ -87,7 +88,7 @@ export default function activate(client: PluginClientContext) {
         </SettingsSection>
       ))}
       <SettingsCard>
-        <SettingsAction label={t("配色", "Colors")} actionLabel={t("恢复默认", "Reset")} onPress={reset} />
+        <SettingsAction label={t("colors")} actionLabel={t("reset")} onPress={reset} />
       </SettingsCard>
     </>;
   }
@@ -97,9 +98,9 @@ export default function activate(client: PluginClientContext) {
   const stopTitles = watchAgentTitles(client.paseo);
   const stopAgentMessages = installAgentMessages(client);
   const stopReferences = client.addAttachmentSource({
-    id: sourceId, title: t("引用 Agent", "Agent reference"), icon: "AtSign",
-    pickerTitle: t("引用 Agent", "Reference an Agent"),
-    searchPlaceholder: t("搜索项目、工作区或 Agent", "Search projects, workspaces or Agents"),
+    id: sourceId, title: messages.message("reference"), icon: "AtSign",
+    pickerTitle: messages.message("picker"),
+    searchPlaceholder: messages.message("placeholder"),
     search: referenceSearch,
   });
   const stopComposer = client.addComposerItem({ id: "island-agent", Component: Composer });
@@ -115,7 +116,7 @@ export default function activate(client: PluginClientContext) {
     },
   });
   const stopSettings = client.addSettingsScreen({
-    id: "appearance", title: t("Island 配色", "Island Colors"), icon: "Palette", Component: Appearance,
+    id: "appearance", title: messages.message("appearance"), icon: "Palette", Component: Appearance,
   });
   return () => {
     stopTitles();
